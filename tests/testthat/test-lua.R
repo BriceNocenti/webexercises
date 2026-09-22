@@ -186,6 +186,27 @@ test_that("Quarto still numbers an exercise the filter has boxed", {
   expect_no_match(html, "theorem-title[^<]*</strong></span>\\s* ")
 })
 
+test_that("`webex-progress: false` reaches the page as the <meta> webex.js reads", {
+  skip_if_not(nzchar(Sys.which("quarto")), "quarto not installed")
+  skip_if_not(dir.exists(testthat::test_path("..", "..", "_extensions/webexercises")),
+              "source tree only")
+  dir <- withr::local_tempdir()
+  file.copy(testthat::test_path("..", "..", "_extensions"), dir, recursive = TRUE)
+  rendu <- function(nom, yaml) {
+    qmd <- file.path(dir, paste0(nom, ".qmd"))
+    writeLines(c("---", "title: p", "filters: [webexercises]", yaml,
+                 "format:", "  html:", "    embed-resources: true", "---", "",
+                 "::: {#exr-un}", "## titre", "", "Un enonce.", ":::"), qmd)
+    suppressWarnings(system2("quarto", c("render", shQuote(qmd)), stdout = TRUE, stderr = TRUE))
+    out <- file.path(dir, paste0(nom, ".html"))
+    skip_if_not(file.exists(out), "render failed")
+    paste(readLines(out, warn = FALSE), collapse = "\n")
+  }
+  expect_match(rendu("sans", "webex-progress: false"),
+               '<meta name="webex-progress" content="false">', fixed = TRUE)
+  expect_no_match(rendu("avec", character()), '<meta name="webex-progress"', fixed = TRUE)
+})
+
 test_that("a nested part is checked on its own, and never framed twice", {
   # One statement, two parts each submitted separately -- 69 blocks of the corpus are shaped this
   # way. The frame and the button are two decisions: framed only at the top, checked wherever there

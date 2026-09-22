@@ -4,8 +4,9 @@
  *   webex-incorrect, and its section could then never reach "all correct".
  *   It now also guards the MEMORY (an answer is remembered under what its question says, so that
  *   inserting a question cannot make a stored answer come back on the wrong one), the OWNERSHIP
- *   rule (a question belongs to the nearest .webex-check, and a widget in a solution to nobody)
- *   and the FREEZE (a submitted section stops accepting answers, of every kind).
+ *   rule (a question belongs to the nearest .webex-check, and a widget in a solution to nobody),
+ *   the FREEZE (a submitted section stops accepting answers, of every kind), and the EMPTY
+ *   SUBMISSION (a click on a section with no answer at all submits nothing).
  * WARNING: the stub is a real TREE, with parents, and that is what makes the last two testable.
  *   It used to be a bag of objects whose getElementsByClassName() returned a hand-written list, so
  *   `closest()` answered nothing and a missing freeze passed in silence.
@@ -55,6 +56,10 @@ class El {
     if (m) { const l = new El("label", m[1]); l.textContent = m[2]; this.add(l); }
   }
   get innerHTML() { return this._html; }
+  /* webex.js crée le compteur par `el.className = ...`, puis le RETROUVE par sa classe : sans ce
+     lien, chaque verdict en poserait une boîte de plus sans qu'aucun test ne le voie. */
+  set className(v) { this.classList = new CL(); String(v).split(" ").filter(Boolean).forEach(c => this.classList.add(c)); }
+  get className() { return [...this.classList.s].join(" "); }
   add(...kids) { for (const k of kids) { k.parentElement = this; this.kids.push(k); } return this; }
   get nextSibling() {
     if (!this.parentElement) return null;
@@ -76,6 +81,7 @@ class El {
   }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   getElementsByClassName(c) { return this.descendants().filter(n => n.classList.contains(c)); }
+  get tagName() { return this.tag.toUpperCase(); }
   getElementsByTagName(t) { return this.descendants().filter(n => n.tag === t); }
   contains(el) { return el === this || this.descendants().indexOf(el) !== -1; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
@@ -279,7 +285,8 @@ const LABELS = { "--show_answers": '"Soumettre"', "--try_again": '"Réessayer"',
                  "--welldone": '"Bien joué !"',
                  "--webex-reset": '"⚠︎ Réinitialiser mes réponses"',
                  "--webex-reset-confirm": '"⚠︎ Confirmer"',
-                 "--webex-progress": '"Exercices terminés :"' };
+                 "--webex-progress": '"Exercices terminés :"',
+                 "--webex-progress-bonus": '"Exercices bonus :"' };
 global.window.getComputedStyle = () => ({ getPropertyValue: n => LABELS[n] || "" });
 
 const gi = field([1], {tol: 0.1});
@@ -577,6 +584,74 @@ soumettre(bq1, h1, "1");
 check("une partie sur deux",         webex_progress().join("/"),        "0/1");
 soumettre(bq2, h2, "1");
 check("les deux parties",            webex_progress().join("/"),        "1/1");
+
+// LE BONUS SE COMPTE À PART. Un exercice sous un titre `{.bonus}` -- pandoc porte la classe sur la
+// <section> qui englobe tout jusqu'au titre suivant, sous-parties comprises -- n'entre que dans le
+// second compteur : compté avec le cœur, il rendrait le total du cœur hors d'atteinte.
+const marge = () => { const m = new El("nav"); m.setAttribute("id", "quarto-margin-sidebar"); return m; };
+const lu = m => m.getElementsByClassName("webex-progress")
+                 .map(b => b.kids.map(k => k.className + " " + k.textContent).join(" | ")).join(" || ");
+const k1 = field([1], {tol: 0.1}), k2 = field([1], {tol: 0.1});
+const bk1 = section("exr-coeur", k1), bk2 = section("exr-extra", k2);
+const mk = marge();
+page(new El("body").add(mk, boxed("exr-coeur", bk1),
+     new El("section", "level2 unnumbered bonus").add(
+       new El("section", "level3").add(boxed("exr-extra", bk2)))));
+update_total_correct();
+check("le cœur, sans le bonus",      webex_progress().join("/"),        "0/1");
+check("le bonus, à part",            webex_progress(true).join("/"),    "0/1");
+soumettre(bk2, k2, "1");
+check("un bonus fait, le cœur non",  webex_progress().join("/") + " " + webex_progress(true).join("/"),
+                                                                        "0/1 1/1");
+check("une boîte, deux lignes",      lu(mk),
+      "webex-progress-main Exercices terminés : 0/1 | webex-progress-bonus Exercices bonus : 1/1");
+const ms = marge();
+page(new El("body").add(ms, boxed("exr-seul", section("exr-seul", field([1], {tol: 0.1})))));
+update_total_correct();
+check("sans bonus, une seule ligne", lu(ms),     "webex-progress-main Exercices terminés : 0/1");
+// `webex-progress: false` dans le YAML : le filtre pose une <meta>, et la boîte n'est jamais bâtie.
+const mo = marge();
+page(new El("body").add(new El("meta", "", { name: "webex-progress", content: "false" }), mo,
+                        boxed("exr-sans", section("exr-sans", field([1], {tol: 0.1})))));
+update_total_correct();
+check("compteur retiré par le YAML",  lu(mo) || "(aucune boîte)",          "(aucune boîte)");
+
+// UNE SOUMISSION VIDE NE FAIT RIEN. Un clic sur « Soumettre » quand AUCUNE question de la section
+// n'a de réponse laisse la section ouverte, et le bouton ne fait que secouer ; une réponse, d'un
+// type quelconque, suffit à soumettre. Le rejeu et l'effacement appellent check_func() sans
+// événement : une section enregistrée soumise à vide doit revenir soumise.
+const clic = { type: "click" };
+const ouverte = s => s.classList.contains("unchecked") ? "ouverte" : "soumise";
+const vf = field([45], {tol: 0.1});
+const vm = new El("select", "webex-select", { selectedIndex: 0 });
+const vr = new El("input", "", { type: "radio", checked: false });
+const vt = new El("textarea", "", { value: "   " });
+let vs = page(new El("body").add(section("exr-vierge", vf, vm, vr, vt))).kids[0];
+update_total_correct();
+check_func.call(vs.btn, clic);
+check("clic, tout vide : rien",        ouverte(vs),                                  "ouverte");
+check("... le bouton secoue",          vs.btn.classList.contains("webex-nudge") ? "oui" : "non", "oui");
+check("... sans changer de mot",       vs.btn.innerHTML,                             "");
+vr.checked = true;
+check_func.call(vs.btn, clic);
+check("un bouton radio suffit",        ouverte(vs),                                  "soumise");
+
+const wm = new El("select", "webex-select", { selectedIndex: 2 });
+let ws = page(new El("body").add(section("exr-menu", field([1], {tol: 0.1}), wm))).kids[0];
+update_total_correct();
+check_func.call(ws.btn, clic);
+check("un menu choisi suffit",         ouverte(ws),                                  "soumise");
+
+const xt = new El("textarea", "", { value: "Une hypothèse." });
+let xs = page(new El("body").add(section("exr-texte", xt))).kids[0];
+update_total_correct();
+check_func.call(xs.btn, clic);
+check("une phrase écrite suffit",      ouverte(xs),                                  "soumise");
+
+let ys = page(new El("body").add(section("exr-rejeu", field([1], {tol: 0.1})))).kids[0];
+update_total_correct();
+check_func.call(ys.btn);
+check("le rejeu soumet même à vide",   ouverte(ys),                                  "soumise");
 
 let bad = 0;
 for (const [ok, lab, got, want] of R) {

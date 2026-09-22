@@ -343,6 +343,14 @@ return {
         stylesheets = { "webex.css" },
         scripts = { "webex.js" },
       })
+      -- DESIGN: `webex-progress: false` in a document's YAML hides the "Exercises completed" box,
+      --   for a session made of text areas and Word writing, where a count of the few checked
+      --   questions reads as the whole page. It travels as a <meta> webex.js reads, rather than as
+      --   CSS, so the box is never built instead of built and hidden. A page with nothing to count
+      --   needs no option: the script already draws no box there.
+      if doc.meta["webex-progress"] == false and quarto.doc.include_text then
+        quarto.doc.include_text("in-header", '<meta name="webex-progress" content="false">')
+      end
     end
     counter = 0
     doc.blocks = process(doc.blocks, { boxed = false, exr = nil })

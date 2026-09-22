@@ -1,5 +1,13 @@
 # webexercises (development version)
 
+* **the bonus is counted apart.** An exercise inside an element of class `bonus` -- a heading
+  written `## Going further {.bonus}`, which pandoc carries onto its `<section>` -- is counted on
+  a second line of the progress box ("Bonus exercises: 1/5"), in the text colour and normal
+  weight, and no longer in "Exercises completed". Counted together, the core's total was out of
+  reach for anyone who stopped where the lesson does.
+* **`webex-progress: false`** in a document's YAML removes the progress box, for a page whose
+  work is mostly written answers. A page with nothing to count shows none anyway.
+
 * **a ratio is accepted as the table spells it.** Under `tol`, a leading `×` (or `*`, `x`) is
   dropped, and the three spellings of "one over m" -- `÷m`, `/m`, `1/m` -- are tried as both the
   magnitude m and the value 1/m, but only when an expected answer is itself written as an inverse:

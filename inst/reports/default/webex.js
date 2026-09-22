@@ -124,6 +124,24 @@ b_func = function() {
  * nothing about it moves.
  * WARNING: the button may therefore land anywhere inside the section, which is why nothing reads
  * its `parentElement` to find the section. `closest(".webex-check")` is what does.              */
+/* Whether a section holds no answer at all. Same ownership rule as everywhere else (webex_owned):
+ * a child part's fields and a widget shown inside a solution are not this section's questions.
+ * A clickable table counts as answered once one of its cells is chosen. */
+function webex_blank(section) {
+  var fields = webex_owned(section, "input, select, textarea"), cells, i, f;
+  for (i = 0; i < fields.length; i++) {
+    f = fields[i];
+    if (f.type === "radio" || f.type === "checkbox") { if (f.checked) return false; }
+    else if (f.tagName === "SELECT") { if (f.selectedIndex > 0) return false; }
+    else if (String(f.value || "").trim() !== "") return false;
+  }
+  cells = webex_owned(section, ".webex-cell");
+  for (i = 0; i < cells.length; i++)
+    if (cells[i].classList.contains("webex-correct") ||
+        cells[i].classList.contains("webex-incorrect")) return false;
+  return true;
+}
+
 function webex_place(section, btn, spn) {
   var mark = section.querySelector(".webex-check, .webex-solution:not(.webex-unlocked)");
   var host = mark ? mark.parentElement : section;
@@ -138,15 +156,30 @@ function webex_place(section, btn, spn) {
  * with a tab stop of its own -- all three stayed changeable after "Soumettre", so the verdict on
  * screen could stop describing what was on the page. `webex_owned` keeps the freeze to THIS
  * section: a part submitted on its own must not be handed back by its parent's "Réessayer".      */
-check_func = function() {
+check_func = function(evt) {
   console.log("webex: check answers");
+
+  var section = this.closest(".webex-check");
+  var cl = section.classList;
+
+  /* An EMPTY submission does nothing: the button keeps its look and its word, and only nudges.
+   * Submitting reveals the section's folded solution, and a solution read before any attempt is
+   * a worked example, not an answer to check -- the reader would go on to "Réessayer" with the
+   * answer already in mind. "Empty" means EVERY question of the section is blank: one field
+   * filled is an attempt, and a partial attempt submits as before.
+   * WARNING: only a CLICK is refused (`evt` is set). webex_restore() and webex_clear() call this
+   * function directly to replay or undo a state, and a section stored as submitted while blank
+   * must still come back submitted. */
+  if (evt && cl.contains("unchecked") && webex_blank(section)) {
+    this.classList.remove("webex-nudge");
+    void this.offsetWidth;           /* restart the animation when the click is repeated */
+    this.classList.add("webex-nudge");
+    return;
+  }
 
   var css = window.getComputedStyle(document.documentElement);
   var str = function (n) { return css.getPropertyValue(n).replace(/"/g, ''); };
   var sh_answers = str('--show_answers'), try_again = str('--try_again'), wldone = str('--welldone');
-
-  var section = this.closest(".webex-check");
-  var cl = section.classList;
   var label = this.nextSibling.getElementsByTagName("label")[0];
   var all_correct = label.classList;
   var say = webex_owned(section, ".webex-say")[0];
@@ -649,12 +682,18 @@ function webex_clear() {
  * ⚠ Done means EVERY section of the exercise reached "Well done !", not merely that every section
  *   was submitted: an exercise handed in with a wrong answer is not finished, it is to be retried.
  *   That verdict is `webex-done` on the section's button -- see the WARNING in webex.css.
+ * ⚠ TWO counts, the core's and the bonus's, because a bonus is not read by the whole class: counted
+ *   together, the core's total is out of reach for most, and finishing the lesson looks like
+ *   stopping halfway. A bonus exercise is one inside a `.bonus` element -- written as a HEADING
+ *   class (`## Pour aller plus loin {.unnumbered .bonus}`), which pandoc carries onto the
+ *   <section> that wraps everything up to the next heading of the same level. Never a title.
  * WARNING: no percentage, no colour of the verdict palette, no wording that praises. A count of
  * what is done is a state; a score of the page would be a mark, and this file does not mark.   */
-function webex_progress() {
+function webex_progress(bonus) {
   var box = document.getElementsByClassName("webex-box"), done = 0, total = 0, i, j;
   for (i = 0; i < box.length; i++) {
     if (!webex_numbered(box[i])) continue;
+    if (!box[i].closest(".bonus") !== !bonus) continue;
 
     var secs = [].slice.call(box[i].getElementsByClassName("webex-check"));
     if (box[i].classList.contains("webex-check")) secs.unshift(box[i]);
@@ -682,9 +721,13 @@ function webex_won(sec) {
   return !!btn && btn.classList.contains("webex-done");
 }
 
+/* One box, one line per count that has something to count: the core's in the box's own accent, the
+   bonus's under it in the text colour (webex.css), so the eye reads the core first. */
 function webex_progress_render() {
-  var n = webex_progress();
-  if (n[1] === 0) return;
+  if (webex_progress_off()) return;
+  var lines = [["webex-progress-main", "--webex-progress", webex_progress(false)],
+               ["webex-progress-bonus", "--webex-progress-bonus", webex_progress(true)]];
+  if (lines[0][2][1] === 0 && lines[1][2][1] === 0) return;
 
   var el = document.getElementsByClassName("webex-progress")[0];
   if (!el) {
@@ -696,8 +739,27 @@ function webex_progress_render() {
     host.appendChild(el);
   }
   var css = window.getComputedStyle(document.documentElement);
-  el.textContent = css.getPropertyValue("--webex-progress").replace(/"/g, '').trim() + " " +
-                   n[0] + "/" + n[1];
+  lines.forEach(function (l) {
+    var line = el.getElementsByClassName(l[0])[0];
+    if (l[2][1] === 0) return;
+    if (!line) {
+      line = document.createElement("div");
+      line.className = l[0];
+      el.appendChild(line);
+    }
+    line.textContent = css.getPropertyValue(l[1]).replace(/"/g, '').trim() + " " +
+                       l[2][0] + "/" + l[2][1];
+  });
+}
+
+/* `webex-progress: false` in the document's YAML: the Lua filter writes it as a <meta> in the head.
+   Read by tag and not by an attribute selector, so the answer does not depend on the engine. */
+function webex_progress_off() {
+  var m = document.getElementsByTagName("meta");
+  for (var i = 0; i < m.length; i++) {
+    if (m[i].name === "webex-progress") return m[i].content === "false";
+  }
+  return false;
 }
 
 /* The one visible sign that the page remembers: the way back to a blank page. Written by the script

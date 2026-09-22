@@ -27,8 +27,9 @@
   --webex-reset: "⚠︎ Reset my answers";
   --webex-reset-confirm: "⚠︎ Confirm — erase everything";
 
-  --webex-progress: "Exercises completed: ";
-  --webex-cells:    " cells to find";
+  --webex-progress:       "Exercises completed: ";
+  --webex-progress-bonus: "Bonus exercises: ";
+  --webex-cells:          " cells to find";
 }
 
 
@@ -282,6 +283,19 @@ input.webex-solveme.webex-correct,
  * one of its sections carries it. Removing it would leave the page counting submissions. */
 .webex-check-button.webex-done {
     background-color: var(--webex-open-btn, var(--correct_text));
+}
+
+/* "Soumettre" pressed on a blank section: nothing is submitted (webex.js, check_func), and the
+ * button only nudges sideways, to show the click was received. Nothing about its look changes --
+ * no colour, no word, no disabled state -- so a working button and a refusing one stay the same
+ * object. With reduced motion there is no nudge at all. */
+@media (prefers-reduced-motion: no-preference) {
+    .webex-check-button.webex-nudge { animation: webex-nudge 0.3s ease-in-out; }
+}
+@keyframes webex-nudge {
+    0%, 100% { transform: translateX(0); }
+    25%      { transform: translateX(-4px); }
+    75%      { transform: translateX(4px); }
 }
 
 
@@ -583,8 +597,9 @@ form > textarea[name^="text_"] + br { display: none; }
   --webex-reset:         "⚠︎ Réinitialiser mes réponses";
   --webex-reset-confirm: "⚠︎ Confirmer — tout effacer";
 
-  --webex-progress: "Exercices terminés : ";
-  --webex-cells:    " cases à trouver";
+  --webex-progress:       "Exercices terminés : ";
+  --webex-progress-bonus: "Exercices bonus : ";
+  --webex-cells:          " cases à trouver";
 }
 .webex-check-button { min-width: 14em; }
 
@@ -677,3 +692,10 @@ html.dark {
 }
 /* in the header bar, beside the red button, it is a neighbour and not a block of its own */
 .webex-reset-bar > .webex-progress { margin-block: 0; }
+/* The bonus is SECONDARY, and says so by stepping back to the page's own ink and weight -- not by a
+ * colour of its own, which would read as one more thing to reach. `--bs-body-color` is that ink
+ * under Bootstrap (Quarto, pkgdown); elsewhere the box's accent is inherited, still unbolded.    */
+.webex-progress-bonus {
+  color: var(--bs-body-color, currentColor);
+  font-weight: normal;
+}
