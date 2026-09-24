@@ -9,7 +9,8 @@ textbox(
   cols = 100,
   border_size = 2,
   border_color = "currentColor",
-  text = NULL
+  text = "",
+  placeholder = getOption("webexercices_textbox_text")
 )
 }
 \arguments{
@@ -22,7 +23,10 @@ textbox(
 \item{border_color}{Color of the border. Defaults to `currentColor`, the colour of the
 surrounding text, so the box stays visible on a light page and on a dark one.}
 
-\item{text}{Prefilled text. Default to `getOption("webexercices_textbox_text")`.}
+\item{text}{Prefilled text, which the reader has to delete before writing. Empty by default.}
+
+\item{placeholder}{Greyed invitation shown while the box is empty, and gone at the first
+keystroke. Defaults to `getOption("webexercices_textbox_text")`; `""` for none.}
 }
 \value{
 Html text.

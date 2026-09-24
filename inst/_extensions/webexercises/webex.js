@@ -2,7 +2,8 @@
  *   table cell, the hidden-solution toggle and the check/try-again cycle -- to the markup the R
  *   functions write.
  *   It also REMEMBERS: what the reader typed and which sections they submitted go to localStorage,
- *   and come back on the next visit (see the last section, "remembering the answers").
+ *   and come back on the next visit (see the section "remembering the answers").
+ *   And it COPIES a code block with blanks as the reader filled it in (see "copying a code block").
  * KEY CONSTRAINTS: four invariants, each stated where it is enforced --
  *   - a widget wears webex-correct OR webex-incorrect, never both (see set_answer_state);
  *   - a question belongs to the NEAREST enclosing .webex-check, and a widget inside a solution is
@@ -303,6 +304,15 @@ function webex_candidates(x, reader, inverse_ok) {
   return out.filter(function(v) { return !isNaN(v); });
 }
 
+/* `webex-code`: the field holds a line of R, where 'row' and "row" are the same string.
+ * WARNING: applied HERE, to the reader's input and to each PARSED answer -- never at load time,
+ *   where the answers are still one raw JSON string: turning its ' into " there would break
+ *   JSON.parse on every keystroke. And only the straight quote: R refuses typographic quotes
+ *   (« entrée inattendue »), so a field that accepted “row” would teach code that does not run. */
+function webex_code_quotes(x) {
+  return String(x).replace(/'/g, '"');
+}
+
 /* function for checking solveme answers */
 solveme_func = function(e) {
   console.log("webex: check solveme");
@@ -315,6 +325,10 @@ solveme_func = function(e) {
   }
   if (cl.contains("nospaces")) {
     my_answer = my_answer.replace(WEBEX_WS, "")
+  }
+  if (cl.contains("webex-code")) {
+    my_answer = webex_code_quotes(my_answer);
+    real_answers = real_answers.map(webex_code_quotes);
   }
 
   if (my_answer == "") {
@@ -336,6 +350,14 @@ solveme_func = function(e) {
         return mine.some(function(v) { return Math.abs(theirs - v) < tol; });
       });
     });
+  }
+
+  /* `webex-num` without `tol`: the same number is right, whatever its spelling -- "16%", "16 %",
+   * "16,0" for "16". A reader types the "%" the sentence already prints after the field.
+   * WARNING: an exact equality of the numbers, never a tolerance: "16.4" stays wrong for "16". */
+  if (!correct && !(tol > 0) && cl.contains("webex-num")) {
+    var mine_n = webex_number(my_answer);
+    correct = !isNaN(mine_n) && real_answers.some(function(x) { return webex_number(x) === mine_n; });
   }
 
   if (!correct && cl.contains("regex")) {
@@ -808,8 +830,54 @@ function webex_bar() {
   else host.insertBefore(bar, host.firstChild);
 }
 
+/* === SECTION: copying a code block with blanks ======================================
+ *
+ * A code block with `⟦answer⟧` blanks (the Lua filter) carries its fields INSIDE the <code>, and
+ * Quarto's copy button copies `innerText`, which never includes an <input>'s value: the reader
+ * would paste the code with holes in it. This handler copies the code as typed instead.
+ * WARNING: it is registered on `document` in the CAPTURE phase, so it runs before ClipboardJS,
+ *   which listens on document.body in the bubbling phase -- and stops the event only for a block that
+ *   holds a field. Every other copy button is Quarto's business, untouched.
+ * WARNING: ClipboardJS.copy() first, the static copy of the library Quarto already ships: it
+ *   selects a hidden textarea and runs execCommand, which works on a `file://` page -- the REAL
+ *   case, a séance is opened offline. navigator.clipboard is only a fallback.                     */
+
+/* The text of a node, each field replaced by what was typed in it (an empty field adds nothing). */
+function webex_code_text(node) {
+  var s = "", kids = node.childNodes || [], i, n;
+  for (i = 0; i < kids.length; i++) {
+    n = kids[i];
+    if (n.nodeType === 3) s += n.nodeValue;
+    else if (n.nodeType === 1) s += n.tagName === "INPUT" ? (n.value || "") : webex_code_text(n);
+  }
+  return s;
+}
+
+function webex_copy_code(e) {
+  var t = e.target;
+  var btn = t && t.closest ? t.closest(".code-copy-button") : null;
+  if (!btn || !btn.parentElement) return;
+  /* Quarto 1.10: div.code-copy-outer-scaffold > (div.sourceCode > pre > code) + button */
+  var code = btn.parentElement.querySelector("code");
+  if (!code || !code.querySelector(".webex-solveme")) return;
+
+  e.preventDefault();
+  e.stopPropagation();
+  var text = webex_code_text(code);
+  if (window.ClipboardJS && window.ClipboardJS.copy) window.ClipboardJS.copy(text);
+  else if (window.navigator && navigator.clipboard) navigator.clipboard.writeText(text);
+
+  /* Quarto's own feedback, the icon half of it: the tooltip's words live in Quarto's inline
+   * script, translated there, and are not reachable from here. */
+  btn.blur();
+  btn.classList.add("code-copy-button-checked");
+  setTimeout(function () { btn.classList.remove("code-copy-button-checked"); }, 1000);
+}
+
 window.addEventListener("load", function() {
   console.log("webex onload");
+
+  document.addEventListener("click", webex_copy_code, true);
   
   
  /* RStudio viewer pane open URLs with ?viewer_pane = 1 : use it in css ?

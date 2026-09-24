@@ -150,11 +150,99 @@ test_that("a box written by hand is never framed twice", {
   expect_equal(lengths(gregexpr("webex-box", html))[[1]], 1L)
 })
 
+# --- the code block with blanks ------------------------------------------------------------------
+# Written with escapes: `⟦` / `⟧` are the two brackets, `é` an e acute.
+blank <- function(a) paste0("⟦", a, "⟧")
+blanks_md <- paste0(
+  "::: {#exr-code}\n###### completer le code\n\n",
+  "```r\n",
+  "tab(hcm, PERIODE, ", blank(" c(A, B) "), ", ", blank('pct = "row"'), ",\n",
+  "    ", blank("na = 'drop'"), ", x ", blank("|> f()"), ', l = "', blank("été"), '")\n',
+  "```\n\n",
+  "```\n", "y <- ", blank("1"), "\n```\n\n",
+  "::: solution\n```r\ntab(hcm, ", blank("c(A, B)"), ")\n```\n:::\n\n",
+  ":::\n")
+
+# the field markup, with the width that only a blank carries taken off
+fields_of <- function(html) {
+  # up to `'/>`, never to the first `>`: an answer may hold one (`|>`), never a bare `'`
+  x <- regmatches(html, gregexpr("<input class='webex-solveme.*?'/>", html, perl = TRUE))[[1]]
+  sub(" style='width: [0-9]+ch'", "", x)
+}
+
+test_that("a code block with blanks keeps its highlighting and gets fitb(code = TRUE)'s fields", {
+  html <- webex_filter(blanks_md)
+  expect_match(html, '<span class="fu">tab</span>', fixed = TRUE)
+  expect_no_match(html, "⟦")
+  expect_no_match(html, "⟧")
+  expect_match(html, '<div class="webex-check webex-box">', fixed = TRUE)
+
+  # the same question to webex.js as an inline `r fitb(a, code = TRUE)`, character for character
+  want <- vapply(c("c(A, B)", 'pct = "row"', "na = 'drop'", "|> f()", "été", "1"),
+                 function(a) as.character(fitb(a, code = TRUE)), "")
+  expect_identical(fields_of(html), unname(want))
+  # as wide as its answer, in characters and not in bytes
+  expect_match(html, "data-answer='[\"été\"]' style='width: 3ch'/>", fixed = TRUE)
+
+  # ids of our own, never pandoc's `cb1`, which Quarto hands its own blocks; a block written with
+  # no language is R, so it gets highlighted and a copy button
+  expect_match(html, '<div class="sourceCode webex-blanks" id="webex-code-1">', fixed = TRUE)
+  expect_match(html, '<div class="sourceCode webex-blanks" id="webex-code-2"><pre class="sourceCode r">',
+               fixed = TRUE)
+  expect_no_match(html, 'id="cb1"[^>]*>(?:(?!</pre>).)*webex-solveme', perl = TRUE)
+})
+
+test_that("in a solution the answer is written in, and asks nothing", {
+  html <- webex_filter(blanks_md)
+  sol <- sub(".*(<div class=\"webex-solution\">.*?</div>\\s*</div>).*", "\\1", html)
+  expect_match(sol, '<span class="fu">c</span>(A, B)', fixed = TRUE)
+  expect_no_match(sol, "webex-solveme")
+
+  # a solution alone gives its parent no button: there is nothing to answer
+  alone <- webex_filter(paste0("::: {#exr-a}\n###### t\n\n::: solution\n```r\nf(",
+                               blank("x"), ")\n```\n:::\n:::\n"))
+  expect_match(alone, '<div class="webex-box">', fixed = TRUE)
+  expect_no_match(alone, "webex-check")
+  expect_no_match(alone, "⟦")
+})
+
+test_that("a malformed blank stops the render rather than printing the answer", {
+  skip_if_not(nzchar(Sys.which("pandoc")), "pandoc is not on the PATH")
+  skip_if_not(file.exists(lua_path()), "source tree only")
+  run <- function(code) {
+    out <- suppressWarnings(system2(
+      "pandoc", c("-f", "markdown", "-t", "html", paste0("--lua-filter=", shQuote(lua_path()))),
+      input = paste0("```r\n", code, "\n```\n"), stdout = TRUE, stderr = TRUE))
+    list(status = attr(out, "status"), text = paste(out, collapse = "\n"))
+  }
+  for (code in c(paste0("f(⟦x)"),                       # never closed
+                 paste0("f(x⟧)"),                       # never opened
+                 paste0("f(⟦⟧)"),                  # empty
+                 paste0("f(⟦  ⟧)"),                # blank once trimmed
+                 paste0("f(⟦a⟦b⟧⟧)"),    # nested
+                 paste0("f(⟦a\nb⟧)"))) {           # across a line
+    r <- run(code)
+    expect_false(is.null(r$status) || r$status == 0L, info = code)
+    expect_match(r$text, "webexercises: trou mal form", fixed = TRUE, info = code)
+  }
+})
+
+test_that("outside html a blank is underscores, and a solution shows the answer", {
+  tex <- webex_filter(blanks_md, "latex")
+  expect_no_match(tex, "⟦")
+  expect_match(tex, "\\_\\_\\_\\_\\_\\_\\_", fixed = TRUE)       # the seven of `c(A, B)`
+  expect_match(tex, "\\FunctionTok{c}\\NormalTok{(A, B))", fixed = TRUE)
+  expect_no_match(tex, "webex-solveme")
+})
+
 test_that("the filter is idempotent, and a no-op outside html", {
   md <- "::: {#exr-a}\n## titre\n\n- [ ] faux\n- [x] juste\n\n::: solution\nLa reponse.\n:::\n:::\n"
   once  <- webex_filter(md, "markdown")
   twice <- webex_filter(once, "markdown")
   expect_identical(blur_ids(twice), blur_ids(once))
+  # a code block with blanks comes out as raw html the second pass does not touch
+  once  <- webex_filter(blanks_md, "markdown")
+  expect_identical(webex_filter(once, "markdown"), once)
 
   tex <- webex_filter(md, "latex")
   expect_no_match(tex, "webex-box")
@@ -225,4 +313,30 @@ test_that("a nested part is checked on its own, and never framed twice", {
   # with no nested part, the exercise itself takes the button
   flat <- webex_filter("::: {#exr-a}\n## titre\n\n- [ ] faux\n- [x] juste\n:::\n")
   expect_match(flat, '<div class="webex-check webex-box">')
+})
+
+test_that("under Quarto a blank sits in the block Quarto gives a copy button", {
+  skip_if_not(nzchar(Sys.which("quarto")), "quarto not installed")
+  skip_if_not(dir.exists(testthat::test_path("..", "..", "_extensions/webexercises")),
+              "source tree only")
+  dir <- withr::local_tempdir()
+  file.copy(testthat::test_path("..", "..", "_extensions"), dir, recursive = TRUE)
+  qmd <- file.path(dir, "c.qmd")
+  writeLines(c("---", "title: c", "filters: [webexercises]",
+               "format:", "  html:", "    embed-resources: true", "---", "", blanks_md), qmd,
+             useBytes = TRUE)
+  suppressWarnings(system2("quarto", c("render", shQuote(qmd)), stdout = TRUE, stderr = TRUE))
+  skip_if_not(file.exists(file.path(dir, "c.html")), "render failed")
+  html <- paste(readLines(file.path(dir, "c.html"), warn = FALSE, encoding = "UTF-8"),
+                collapse = "\n")
+
+  # webex.js finds the code from the button: scaffold > div.sourceCode > pre > code > the field
+  expect_match(html, paste0(
+    '<div class="code-copy-outer-scaffold"><div class="sourceCode webex-blanks" id="webex-code-1">',
+    '<pre class="sourceCode r[^"]*"><code class="sourceCode r">(?:(?!</pre>).)*',
+    'class="webex-solveme nospaces webex-code"'), perl = TRUE)
+  expect_match(html, '</code></pre></div><button[^>]*class="code-copy-button"', perl = TRUE)
+  expect_match(html, '<span class="fu">tab</span>', fixed = TRUE)
+  expect_match(html, '<div class="webex-check webex-box">', fixed = TRUE)
+  expect_no_match(html, 'id="cb1"[^>]*>(?:(?!</pre>).)*webex-solveme', perl = TRUE)
 })

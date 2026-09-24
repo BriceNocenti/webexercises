@@ -29,10 +29,10 @@ test_that("defaults", {
     "<input class='webex-solveme nospaces' size='5' data-answer='[\"x\"]'/>"
   )
 
-  # numeric NULL with leading zeroes
+  # numeric NULL with leading zeroes: a number, so the field reads the typed answer as one
   expect_equal(
     as.character(fitb(0.5)),
-    "<input class='webex-solveme nospaces' size='3' data-answer='[\"0.5\",\".5\"]'/>"
+    "<input class='webex-solveme nospaces webex-num' size='3' data-answer='[\"0.5\",\".5\"]'/>"
   )
 
   # numeric FALSE with leading zeroes
@@ -44,13 +44,13 @@ test_that("defaults", {
   # numeric TRUE with leading zeroes
   expect_equal(
     as.character(fitb(0.5, num = TRUE)),
-    "<input class='webex-solveme nospaces' size='3' data-answer='[\"0.5\",\".5\"]'/>"
+    "<input class='webex-solveme nospaces webex-num' size='3' data-answer='[\"0.5\",\".5\"]'/>"
   )
 
   # tolerance
   expect_equal(
     as.character(fitb(0.5, tol = 0.1)),
-    "<input class='webex-solveme nospaces' data-tol='0.1' size='3' data-answer='[\"0.5\",\".5\"]'/>"
+    "<input class='webex-solveme nospaces webex-num' data-tol='0.1' size='3' data-answer='[\"0.5\",\".5\"]'/>"
   )
 
   # ignore_case = TRUE
@@ -76,6 +76,12 @@ test_that("defaults", {
     as.character(fitb("\\d{1,4}", 4, regex = TRUE)),
     "<input class='webex-solveme nospaces regex' size='4' data-answer='[\"\\\\d{1,4}\"]'/>"
   )
+
+  # code = TRUE: a class, and the answer stored as written (the quote equivalence is webex.js's)
+  expect_equal(
+    as.character(fitb('pct = "row"', code = TRUE)),
+    "<input class='webex-solveme nospaces webex-code' size='11' data-answer='[\"pct = \\\"row\\\"\"]'/>"
+  )
 })
 
 # `tol` used to be written by opening data-tol in the middle of the class attribute, so anything
@@ -83,11 +89,11 @@ test_that("defaults", {
 test_that("tol keeps its own attribute and leaves the class list alone", {
   expect_equal(
     as.character(fitb(0.5, tol = 0.1, ignore_case = TRUE)),
-    "<input class='webex-solveme nospaces ignorecase' data-tol='0.1' size='3' data-answer='[\"0.5\",\".5\"]'/>"
+    "<input class='webex-solveme nospaces ignorecase webex-num' data-tol='0.1' size='3' data-answer='[\"0.5\",\".5\"]'/>"
   )
   expect_equal(
     as.character(fitb("x", tol = 0.1, regex = TRUE, width = 1)),
-    "<input class='webex-solveme nospaces regex' data-tol='0.1' size='1' data-answer='[\"x\"]'/>"
+    "<input class='webex-solveme nospaces regex webex-num' data-tol='0.1' size='1' data-answer='[\"x\"]'/>"
   )
   # one class attribute, one data-tol, and nothing of one inside the other
   html <- as.character(fitb(0.5, tol = 0.1, ignore_case = TRUE, regex = TRUE))

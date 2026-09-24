@@ -11,7 +11,8 @@ fitb(
   ignore_case = FALSE,
   tol = NULL,
   ignore_ws = TRUE,
-  regex = FALSE
+  regex = FALSE,
+  code = FALSE
 )
 }
 \arguments{
@@ -22,8 +23,9 @@ than one correct answer).}
 length of the longest answer.}
 
 \item{num}{Whether the input is numeric, in which case allow for
-leading zeroes to be omitted. Determined from the answer data
-type if not specified.}
+leading zeroes to be omitted, and the typed answer is read as a
+number: `16%`, `16 %` and `16,0` are accepted for `16`. Determined
+from the answer data type if not specified.}
 
 \item{ignore_case}{Whether to ignore case (capitalization).}
 
@@ -35,6 +37,12 @@ answer is correct (implies \code{num=TRUE}).}
 
 \item{regex}{Whether to use regex to match answers (concatenates
 all answers with `|` before matching).}
+
+\item{code}{Whether the answer is a piece of R code: the box is set in
+a monospace font, and a single quote counts as a double quote, as it
+does in R (`'row'` is accepted for `"row"`). Typographic quotes are
+not accepted, because R refuses them. Meant for an argument or a short
+line, e.g. `fitb('levels = "first"', code = TRUE)`.}
 }
 \value{
 A character string with HTML code to generate an input box.
@@ -57,4 +65,7 @@ fitb(c("Ringo", "Ringo Starr"), ignore_case = TRUE)
 
 # What is pi to three decimal places?
 fitb(pi, num = TRUE, tol = .001)
+
+# Which argument keeps only the first level of each column?
+fitb('levels = "first"', code = TRUE)
 }

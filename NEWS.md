@@ -1,5 +1,23 @@
 # webexercises (development version)
 
+* **a code block with blanks.** In a Quarto document, an ordinary fenced code block in which a
+  blank is written `⟦answer⟧` renders with its highlighting intact and a field in place of each
+  answer, exactly as wide as it: the columns after it stay aligned. The field is
+  `fitb(answer, code = TRUE)`'s own markup -- spaces ignored, `'` accepted for `"` -- so the check
+  button, the memory, the freeze and the progress count treat it like any other. No class to write:
+  a block with a `⟦` is converted whatever its language (none means R), because one left alone
+  would print its answers. Inside a `::: solution` or `::: correction` the marks are dropped and
+  the answer written in; outside html a blank is a row of underscores. A malformed blank
+  (unclosed, empty, nested, across a line) stops the render. Quarto's copy button copies the code
+  with what was typed in it. A computed answer can be written ``⟦`r x`⟧``: knitr evaluates inline
+  R in a fenced block that is not a chunk.
+
+* **a numeric field reads the typed answer as a number.** `fitb(num = TRUE)` -- and any numeric
+  answer, where `num` defaults to it -- adds the class `webex-num`: without `tol`, `16%`, `16 %`
+  and `16,0` are accepted for `16`, by an exact equality of the numbers (`16.4` stays wrong). A
+  reader types the `%` the sentence already prints after the field. The class stays out of the
+  answer's memory key (`answer|tol`), so nothing already answered is forgotten.
+
 * **the bonus is counted apart.** An exercise inside an element of class `bonus` -- a heading
   written `## Going further {.bonus}`, which pandoc carries onto its `<section>` -- is counted on
   a second line of the progress box ("Bonus exercises: 1/5"), in the text colour and normal

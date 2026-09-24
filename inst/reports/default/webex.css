@@ -139,6 +139,12 @@
     border-radius: 0.25em;
 }
 
+/* `fitb(code = TRUE)`: a field that holds a line of R looks like the code typed in RStudio.
+ * The font only -- no colour, which the page's theme owns (see the WARNING below). */
+input.webex-solveme.webex-code {
+    font-family: var(--bs-font-monospace, monospace);
+}
+
 /* WARNING: no `color` here, and that is the fix. These rules used to force
  * `color: var(--webex-answer-fg, black)`, with `--webex-answer-fg: inherit` declared in the dark
  * block -- and `inherit` on a custom property that `:root` never declares is the GUARANTEED-INVALID
@@ -164,6 +170,26 @@ input.webex-solveme.webex-correct,
     background-color: var(--webex-open-fill, var(--correct_alpha));
     border-radius: 0.25em;
 }
+
+/* A BLANK IN A CODE BLOCK (the Lua filter's `⟦answer⟧`) takes the place of its answer, no more:
+ * the filter sets `width: Nch` for an answer of N characters, and these rules make that the whole
+ * advance of the field -- content box, no padding, a 1px border paid back by a -1px margin -- so
+ * the columns after it stay aligned with the lines above and below. `font: inherit` gives it the
+ * block's own monospace face, size and line height; `color: inherit` the ink of the token it sits
+ * in (a blank inside a string is written in the string's colour).
+ * The selector outranks the verdict rules above (0,3,1 against 0,2,1), so a verdict keeps its
+ * colours but not its 2px border, which would push the line sideways on every keystroke. */
+.sourceCode input.webex-solveme.webex-code {
+    box-sizing: content-box;
+    padding: 0;
+    margin: -1px;
+    border-width: 1px;
+    border-radius: 2px;
+    font: inherit;
+    color: inherit;
+    vertical-align: baseline;
+}
+.sourceCode input.webex-solveme.webex-code:focus-visible { outline-offset: 1px; }
 
 .webex-check_incorrect {
     color: var(--incorrect_text);

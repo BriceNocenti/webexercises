@@ -61,6 +61,10 @@ devtools::install_github("psyteachr/webexercises")
   cross-references work. Retained for documents that have not moved to Quarto.
 - **`textbox()`**, a free-text answer box, and checkbox `longmcq()` for questions with several
   right answers.
+- **a code block with blanks**, in Quarto: write each blank `⟦answer⟧` in an ordinary fenced code
+  block, and it renders highlighted, with a field as wide as its answer (checked like
+  `fitb(code = TRUE)`); a solution shows the answer written in, and the copy button copies what
+  was typed.
 - **the submit / try-again cycle**: a `::: {.webex-check}` section grows a button that grades every
   widget inside it, tells the reader how many are right, and can be reset. Its three strings follow
   the document's `lang:` -- `:root:lang(fr)` gives the French ones, with no stylesheet to override.

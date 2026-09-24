@@ -40,8 +40,9 @@ webex_id <- function(prefix) {
 #' @param width Width of the input box in characters. Defaults to the
 #'   length of the longest answer.
 #' @param num Whether the input is numeric, in which case allow for
-#'   leading zeroes to be omitted. Determined from the answer data
-#'   type if not specified.
+#'   leading zeroes to be omitted, and the typed answer is read as a
+#'   number: `16%`, `16 %` and `16,0` are accepted for `16`. Determined
+#'   from the answer data type if not specified.
 #' @param tol The tolerance within which numeric answers will be
 #'   accepted; i.e. if \code{abs(response - true.answer) < tol}, the
 #'   answer is correct (implies \code{num=TRUE}).
@@ -49,6 +50,11 @@ webex_id <- function(prefix) {
 #' @param ignore_ws Whether to ignore whitespace.
 #' @param regex Whether to use regex to match answers (concatenates
 #'   all answers with `|` before matching).
+#' @param code Whether the answer is a piece of R code: the box is set in
+#'   a monospace font, and a single quote counts as a double quote, as it
+#'   does in R (`'row'` is accepted for `"row"`). Typographic quotes are
+#'   not accepted, because R refuses them. Meant for an argument or a short
+#'   line, e.g. `fitb('levels = "first"', code = TRUE)`.
 #' @details Writes html code that creates an input box widget. Call
 #'   this function inline in an RMarkdown document. See the Web
 #'   Exercises RMarkdown template for examples of its use in
@@ -65,6 +71,9 @@ webex_id <- function(prefix) {
 #'
 #' # What is pi to three decimal places?
 #' fitb(pi, num = TRUE, tol = .001)
+#'
+#' # Which argument keeps only the first level of each column?
+#' fitb('levels = "first"', code = TRUE)
 #' @export
 fitb <- function(answer,
                  width = calculated_width,
@@ -72,7 +81,8 @@ fitb <- function(answer,
                  ignore_case = FALSE,
                  tol = NULL,
                  ignore_ws = TRUE,
-                 regex = FALSE) {
+                 regex = FALSE,
+                 code = FALSE) {
   # make sure answer is a numeric or character vector
   answer <- unlist(answer)
   if (!is.vector(answer) ||
@@ -102,10 +112,18 @@ fitb <- function(answer,
   # WARNING: build the class list FIRST, then the attributes. `data-tol` used to be opened in the
   # middle of the class attribute, so `tol` with `ignore_case` or `regex` emitted
   # `data-tol='0.1 ignorecase'` -- the class silently lost, the flag never read.
+  # DESIGN: `code` is a class and nothing else. webex.js reads every option of a field from its
+  # classes, and the quote equivalence is applied at CHECK time, on the parsed answers: the stored
+  # data-answer stays what the author wrote, so the key an answer is remembered under does not move.
+  # DESIGN: `num` is a class too, `webex-num`: without `tol` the check is a string equality, and
+  # "16%" typed before a page's own "%" sign was wrong for 16. The class makes webex.js compare
+  # the NUMBERS; like `webex-code` it stays out of the answer's memory key (answer|tol).
   classes <- paste0("webex-solveme",
                     if (ignore_ws) " nospaces" else "",
                     if (ignore_case) " ignorecase" else "",
-                    if (regex) " regex" else "")
+                    if (regex) " regex" else "",
+                    if (num) " webex-num" else "",
+                    if (code) " webex-code" else "")
 
   html <- paste0("<input class='", classes, "'",
                  if (!is.null(tol)) paste0(" data-tol='", tol, "'") else "",

@@ -6,7 +6,8 @@
  *   inserting a question cannot make a stored answer come back on the wrong one), the OWNERSHIP
  *   rule (a question belongs to the nearest .webex-check, and a widget in a solution to nobody),
  *   the FREEZE (a submitted section stops accepting answers, of every kind), and the EMPTY
- *   SUBMISSION (a click on a section with no answer at all submits nothing).
+ *   SUBMISSION (a click on a section with no answer at all submits nothing), and the COPY of a
+ *   code block with blanks (Quarto's button would copy the code without what was typed).
  * WARNING: the stub is a real TREE, with parents, and that is what makes the last two testable.
  *   It used to be a bag of objects whose getElementsByClassName() returned a hand-written list, so
  *   `closest()` answered nothing and a missing freeze passed in silence.
@@ -82,6 +83,9 @@ class El {
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
   getElementsByClassName(c) { return this.descendants().filter(n => n.classList.contains(c)); }
   get tagName() { return this.tag.toUpperCase(); }
+  get nodeType() { return 1; }
+  get childNodes() { return this.kids; }
+  blur() { this.blurred = true; }
   getElementsByTagName(t) { return this.descendants().filter(n => n.tag === t); }
   contains(el) { return el === this || this.descendants().indexOf(el) !== -1; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
@@ -94,6 +98,15 @@ class El {
     if (i === -1) this.kids.push(node); else this.kids.splice(i, 0, node);
     return node;
   }
+}
+
+/* Un noeud texte : ce que webex_code_text() lit entre les champs d'un bloc de code. Il répond
+   aux questions qu'un parcours de l'arbre lui pose, et à aucune autre. */
+class Txt {
+  constructor(s) { this.nodeValue = s; this.classList = new CL(); this.kids = []; this.tag = "#text"; }
+  get nodeType() { return 3; }
+  get childNodes() { return []; }
+  descendants() { return []; }
 }
 
 const out = console.error.bind(console);
@@ -124,10 +137,12 @@ const R = [];
 const check = (label, got, want) => R.push([got === want ? "✓" : "✗", label, got, want]);
 
 // --- les champs à trous -------------------------------------------------------------------------
-function field(answers, {tol, ignorecase, regex} = {}) {
+function field(answers, {tol, ignorecase, regex, code, num} = {}) {
   const el = new El("input", "webex-solveme nospaces");
+  if (num) el.classList.add("webex-num");
   if (ignorecase) el.classList.add("ignorecase");
   if (regex) el.classList.add("regex");
+  if (code) el.classList.add("webex-code");
   // ce que window.onload fait au chargement : la normalisation porte sur la chaîne JSON entière
   let json = JSON.stringify(answers.map(String));
   if (ignorecase) json = json.toLowerCase();
@@ -205,6 +220,29 @@ check("regex <- '42'",         type(f, "42"),   "webex-correct");
 check("regex <- 'abc'",        type(f, "abc"),  "webex-incorrect");
 f = field(["Oui"], {ignorecase: true, tol: 0.5});
 check("ignorecase <- 'oui'",   type(f, "oui"),  "webex-correct");
+
+// le mode code : une ligne de R, où 'row' et "row" sont la même chaîne -- et rien d'autre
+f = () => field(['levels = "first"'], {code: true});
+check("code <- 'levels = \"first\"'",  type(f(), 'levels = "first"'), "webex-correct");
+check("code <- \"levels='first'\"",    type(f(), "levels='first'"),   "webex-correct");
+check("code <- 'levels = first'",      type(f(), "levels = first"),   "webex-incorrect");
+check("code <- 'levels = “first”'",    type(f(), "levels = “first”"), "webex-incorrect");
+check("code <- 'levels = \"firsts\"'", type(f(), 'levels = "firsts"'), "webex-incorrect");
+// une réponse attendue écrite avec des guillemets simples s'accepte aussi sous sa forme double
+check("code '...' <- \"...\"",         type(field(["pct = 'row'"], {code: true}), 'pct = "row"'), "webex-correct");
+// sans le mode code, les guillemets restent distincts
+check("sans code <- \"levels='first'\"", type(field(['levels = "first"']), "levels='first'"), "webex-incorrect");
+
+// un champ numérique (webex-num) sans tol : le même nombre, quelle que soit son écriture
+f = () => field([16], {num: true});
+check("num 16 <- '16%'",   type(f(), "16%"),   "webex-correct");
+check("num 16 <- '16 %'",  type(f(), "16 %"),  "webex-correct");
+check("num 16 <- '16,0'",  type(f(), "16,0"),  "webex-correct");
+check("num 16 <- '16.4'",  type(f(), "16.4"),  "webex-incorrect");
+check("num 16 <- '1.6'",   type(f(), "1.6"),   "webex-incorrect");
+check("num 16 <- '16%%'",  type(f(), "16%%"),  "webex-incorrect");
+// hors du mode numérique, « 16% » reste une autre chaîne
+check("sans num 16 <- '16%'", type(field([16]), "16%"), "webex-incorrect");
 
 // --- une section vérifiée, telle que le filtre Lua l'écrit --------------------------------------
 // <div class="webex-check"> ... questions ... <button/><span class="webex-total_correct"/> </div>
@@ -652,6 +690,58 @@ let ys = page(new El("body").add(section("exr-rejeu", field([1], {tol: 0.1})))).
 update_total_correct();
 check_func.call(ys.btn);
 check("le rejeu soumet même à vide",   ouverte(ys),                                  "soumise");
+
+// --- un bloc de code à trous : copier ce qui a été tapé -----------------------------------------
+// Le DOM que Quarto 1.10 bâtit autour d'un bloc : l'échafaudage porte le bloc ET le bouton, et
+// ClipboardJS copie `innerText`, qui ne contient jamais la valeur d'un <input>.
+const copies = [];
+global.window.ClipboardJS = { copy: t => { copies.push(t); return t; } };
+function bloc(...ligne) {
+  const code = new El("code", "sourceCode r").add(...ligne);
+  const pre  = new El("pre", "sourceCode r code-with-copy").add(code);
+  const btn  = new El("button", "code-copy-button").add(new El("i", "bi"));
+  const scaf = new El("div", "code-copy-outer-scaffold").add(new El("div", "sourceCode webex-blanks").add(pre), btn);
+  return { scaf, btn, code };
+}
+function clic_copie(target) {
+  const ev = { target, stopped: false, prevented: false,
+               stopPropagation() { this.stopped = true; }, preventDefault() { this.prevented = true; } };
+  webex_copy_code(ev);
+  return ev;
+}
+const t1 = field(["c(A, B)"], {code: true}), t2 = field(['"row"'], {code: true});
+const bt = bloc(new Txt("tab(d, "), t1, new Txt(", pct = "), t2, new Txt(")\n"),
+                new El("span", "fu").add(new Txt("f")), new Txt("(x)"));
+t1.value = "c(A, B)";
+check("le code avec ce qui est tapé",   webex_code_text(bt.code), "tab(d, c(A, B), pct = )\nf(x)");
+t2.value = "'row'";
+let ev = clic_copie(bt.btn.kids[0]);                              // le clic tombe sur l'icône
+check("la copie porte les valeurs",      copies[copies.length - 1] || "(rien)",
+                                         "tab(d, c(A, B), pct = 'row')\nf(x)");
+check("... et Quarto n'en voit rien",    ev.stopped && ev.prevented ? "arrêté" : "passé", "arrêté");
+check("... le bouton dit « copié »",     bt.btn.classList.contains("code-copy-button-checked") &&
+                                         bt.btn.blurred ? "coché" : "rien", "coché");
+const sans = bloc(new Txt("x <- 1"));
+const avant_copie = copies.length;
+ev = clic_copie(sans.btn);
+check("un bloc sans trou : Quarto copie", ev.stopped || copies.length !== avant_copie ? "intercepté" : "laissé",
+                                          "laissé");
+check("un autre clic : rien",            (clic_copie(new El("p")), copies.length === avant_copie) ? "rien" : "copié",
+                                         "rien");
+
+// Un champ dans un <pre> est une question comme une autre : comptée, gelée, rendue par « Réessayer ».
+const tp = field(["c(A, B)"], {code: true});
+const bp = bloc(new Txt("tab(d, "), tp, new Txt(")"));
+const sp = section("exr-bloc", bp.scaf);
+page(new El("body").add(sp));
+update_total_correct();
+check("le trou compte dans sa section",  label(sp), "0 / 1 correct");
+type(tp, "c(A,B)");
+check("... juste, espaces ignorés",      label(sp), "1 / 1 correct");
+check_func.call(sp.btn);
+check("... et gelé à la soumission",     gele(tp), "gelé");
+check_func.call(sp.btn);
+check("... rendu par « Réessayer »",     gele(tp), "libre");
 
 let bad = 0;
 for (const [ok, lab, got, want] of R) {

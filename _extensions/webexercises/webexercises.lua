@@ -1,10 +1,18 @@
 --[[ PURPOSE: put the stylesheet and the script on the page, and give an exercise its box, its
      check button and its foldable solution from three lowercase words -- `::: {#exr-slug}`,
-     `::: solution`, `::: correction` -- plus a `- [x]` list for a multiple-choice question. A
-     course writes markdown and nothing else.
+     `::: solution`, `::: correction` -- plus a `- [x]` list for a multiple-choice question, and
+     a displayed code block whose `⟦answer⟧` marks are blanks to fill in. A course writes markdown
+     and nothing else.
      ROLE: the whole of the Quarto extension. The INLINE widgets stay in R (`r fitb(…)`,
        `r mcq(…)`): their answers are derived from the rendered table, and a Lua filter cannot
-       evaluate R.
+       evaluate R. The two block widgets live HERE because their answer is literal text in the
+       source -- a ticked option, a piece of code -- and because a code block with blanks has to
+       keep pandoc's highlighting around its fields, which only a filter that writes the block
+       itself can do (an inline `r fitb()` in a fenced block would be highlighted as R source).
+
+     WARNING: a code block with a `⟦` is converted EVERYWHERE, whatever its language and with no
+       class to write, for the same reason as `- [x]`: left alone it prints the answer in the
+       open. A malformed blank STOPS the render instead of being left in place, for that reason too.
 
      WARNING: `at: pre-ast` in _extension.yml is LOAD-BEARING, not a preference. Quarto's normalize
        pass turns `#exr-` and `.solution` divs into custom AST nodes -- a Theorem, a Proof -- and it
@@ -29,7 +37,8 @@
 
      WARNING: html only. Handing an HTML dependency to the latex or docx writer is an error rather
        than a no-op. Outside html the tokens are left alone on purpose -- Quarto's own Proof
-       rendering is a decent latex fallback for `::: solution`. ]]
+       rendering is a decent latex fallback for `::: solution` -- and only the blanks of a code
+       block are touched: underscores to fill in, the answer written in a solution. ]]
 
 -- === SECTION: what the browser half expects =========================================
 
@@ -149,6 +158,132 @@ local function qcm(bl, exr)
   return pandoc.RawBlock("html", table.concat(out))
 end
 
+-- === SECTION: the code block with blanks ============================================
+--
+-- ```r
+-- tab(hcm, PERIODE_RENCONTRE, ⟦c(RENC_EN_LIGNE, RENC_BAR)⟧, pct = "row")
+-- ```
+--
+-- Each `⟦…⟧` becomes a field as wide as its answer, checked like `fitb(code = TRUE)`; the rest of
+-- the block keeps pandoc's highlighting and its alignment. Inside a solution the marks are dropped
+-- and the answer is written in; outside html the blank is a row of underscores.
+
+local OPEN, CLOSE = utf8.char(0x27E6), utf8.char(0x27E7)
+
+-- WARNING: this IS fitb(code = TRUE)'s markup, class order included, plus a width: webex.js reads
+-- a field's options from its classes, and the memory key from `data-answer`, so a blank and an
+-- inline `r fitb(a, code = TRUE)` are the same question to the script. No `webex-num`: a code
+-- answer is text, as `fitb()` sees it (`num` follows the answer's R type, character here).
+-- tests/testthat/test-lua.R compares the two, `style=` removed.
+local FIELD = "<input class='webex-solveme nospaces webex-code' size='%d' data-answer='%s' style='width: %dch'/>"
+
+-- DESIGN: the placeholder is one identifier-like word, so the highlighter keeps it as one text
+-- run wherever it sits -- bare, in a string, glued to a name -- and the trailing X keeps
+-- `⟦a⟧2` from reading as blank 12.
+local HOLE = "WEBEXBLANK%dX"
+
+local code_counter = 0
+
+local function malformed(why, text)
+  local line = text
+  for l in text:gmatch("[^\n]+") do
+    if l:find(OPEN, 1, true) or l:find(CLOSE, 1, true) then line = l break end
+  end
+  error("webexercises: trou mal form\u{e9} (" .. why .. ") dans le bloc de code : " .. line, 0)
+end
+
+-- The block cut into { literal, answer, literal, answer, ..., literal }, or an error.
+-- WARNING: every malformed shape STOPS the render. Left in place, `⟦réponse` or `⟦⟧` would be
+-- printed as it stands -- the answer, in the open -- and nothing would say so.
+local function check_blanks(text)
+  local parts, pos = {}, 1
+  while true do
+    local o = text:find(OPEN, pos, true)
+    local c = text:find(CLOSE, pos, true)
+    if not o then
+      if c then malformed("\u{27e7} sans \u{27e6}", text) end
+      parts[#parts + 1] = text:sub(pos)
+      return parts
+    end
+    if c and c < o then malformed("\u{27e7} sans \u{27e6}", text) end
+    if not c then malformed("\u{27e6} sans \u{27e7}", text) end
+    local a = text:sub(o + #OPEN, c - 1)
+    if a:find(OPEN, 1, true) then malformed("trou dans un trou", text) end
+    if a:find("\n", 1, true) then malformed("un trou tient sur une ligne", text) end
+    a = a:gsub("^%s+", ""):gsub("%s+$", "")
+    if a == "" then malformed("trou vide", text) end
+    parts[#parts + 1] = text:sub(pos, o - 1)
+    parts[#parts + 1] = a
+    pos = c + #CLOSE
+  end
+end
+
+local function width(a)
+  return math.min(100, utf8.len(a) or #a)     -- characters, like R's nchar()
+end
+
+-- the block rebuilt from its parts, each answer spelled by `fill(answer, i)`
+local function rebuild(parts, fill)
+  local out = {}
+  for i, p in ipairs(parts) do
+    out[#out + 1] = (i % 2 == 0) and fill(p, i // 2) or p
+  end
+  return table.concat(out)
+end
+
+-- Without a language pandoc writes a bare <pre><code>, with no highlighting and no copy button
+-- from Quarto. A blank is R in every course, so R is the default.
+local function with_language(cb)
+  if #cb.classes == 0 then cb.classes = pandoc.List({ "r" }) end
+  return cb
+end
+
+-- the block with its answers written in, for a solution and for a reader outside html
+local function plain_blanks(cb, underscores)
+  if not cb.text:find(OPEN, 1, true) and not cb.text:find(CLOSE, 1, true) then return nil end
+  local parts = check_blanks(cb.text)
+  cb.text = rebuild(parts, function(a)
+    return underscores and string.rep("_", width(a)) or a
+  end)
+  return with_language(cb)
+end
+
+local function code_with_blanks(cb, ctx)
+  if not cb.text:find(OPEN, 1, true) and not cb.text:find(CLOSE, 1, true) then return nil end
+  if ctx.in_solution then return plain_blanks(cb, false) end
+
+  local parts = check_blanks(cb.text)
+  local answers = {}
+  local txt = rebuild(parts, function(a, i) answers[i] = a; return HOLE:format(i) end)
+
+  -- DESIGN: an id of our own, never pandoc's default `cb1` -- Quarto numbers ITS blocks that way
+  -- too, and two `#cb1` on one page make the line anchors of one jump into the other.
+  local id = cb.identifier
+  if id == "" then
+    code_counter = code_counter + 1
+    id = "webex-code-" .. code_counter
+  end
+  local classes = pandoc.List(cb.classes)
+  if #classes == 0 then classes:insert("r") end
+  local block = pandoc.CodeBlock(txt, pandoc.Attr(id, classes, cb.attributes))
+
+  -- `wrap_text = "none"`: the default wraps at 72 columns, which breaks a tag across two lines.
+  local html = pandoc.write(pandoc.Pandoc({ block }), "html", { wrap_text = "none" })
+  -- DESIGN: a replacement FUNCTION, so a `%` in an answer is text and never a capture reference.
+  html = html:gsub("WEBEXBLANK(%d+)X", function(i)
+    local a = answers[tonumber(i)]
+    local json = (pandoc.json.encode({ a }):gsub("'", "&apos;"))
+    return FIELD:format(width(a), json, width(a))
+  end)
+  -- WARNING: pandoc's `div.sourceCode > pre.sourceCode > code.sourceCode` must survive as it is.
+  -- Quarto's html post-processing gives EVERY `pre.sourceCode` of the final page its copy button --
+  -- raw html included -- by moving the pre's parent into a `div.code-copy-outer-scaffold`; webex.js
+  -- finds the code from that button, and copies it with the typed values (webex_copy_code).
+  -- The class goes on the outer div, which the scaffold keeps as it is.
+  html = html:gsub('^<div class="sourceCode"', '<div class="sourceCode webex-blanks"', 1)
+  return pandoc.RawBlock("html", html)
+end
+
 -- === SECTION: is there anything to answer in there? =================================
 
 -- Which widgets are THIS block's to count. Two kinds are not:
@@ -242,7 +377,9 @@ local function exercise_div(div, ctx)
   if ctx.exr and div.identifier ~= "" then
     warn("exercice imbrique dans un exercice (" .. div.identifier .. ")")
   end
-  div.content = process(div.content, { boxed = true, exr = exr })
+  -- `in_solution` travels down: an aside nested in a worked answer is part of the answer, and
+  -- nothing in it is a question (the same rule as webex_owned() in webex.js).
+  div.content = process(div.content, { boxed = true, exr = exr, in_solution = ctx.in_solution })
 
   -- an aside's title is NOT a heading: `###### titre` inside a plain div becomes a real numbered
   -- section. Inside a `#exr-` div Quarto eats it into the theorem's name, so only the unnumbered
@@ -302,15 +439,26 @@ process = function(blocks, ctx)
     -- WARNING: inside a solution a check list is a LIST, not a question -- a worked answer may
     -- perfectly well tick off the steps it took. Everywhere else it is converted, including in
     -- plain prose: an unconverted `- [x]` renders as a ticked checkbox, which is the answer.
-    if b.t == "BulletList" then
-      out:insert((not ctx.in_solution and qcm(b, ctx.exr)) or b)
+    -- DESIGN: a code block has a branch of its own because `walk()` never replaces the element
+    -- it is called on, only its children; a code block NESTED in a list, a quote or a table is
+    -- reached by the walks below.
+    if b.t == "CodeBlock" then
+      out:insert(code_with_blanks(b, ctx) or b)
+
+    elseif b.t == "BulletList" then
+      out:insert((not ctx.in_solution and qcm(b, ctx.exr))
+                 or b:walk({ CodeBlock = function(cb) return code_with_blanks(cb, ctx) end }))
 
     elseif b.t ~= "Div" then
-      out:insert(ctx.in_solution and b
-                 or b:walk({ BulletList = function(l) return qcm(l, ctx.exr) end }))
+      local handlers = { CodeBlock = function(cb) return code_with_blanks(cb, ctx) end }
+      if not ctx.in_solution then
+        handlers.BulletList = function(l) return qcm(l, ctx.exr) end
+      end
+      out:insert(b:walk(handlers))
 
     elseif has_class(b, "webex-solution") then
-      out:insert(b)                                      -- ours already
+      -- ours already, or written by hand before the migration: its code is shown, never asked
+      out:insert(b:walk({ CodeBlock = function(cb) return plain_blanks(cb, false) end }))
 
     elseif solution_kind(b) then
       local kind = solution_kind(b)
@@ -319,7 +467,7 @@ process = function(blocks, ctx)
 
     elseif has_class(b, "webex-box") or has_class(b, "webex-check") then
       -- a box written by hand, from before the migration: recurse, never frame again
-      b.content = process(b.content, { boxed = true, exr = ctx.exr })
+      b.content = process(b.content, { boxed = true, exr = ctx.exr, in_solution = ctx.in_solution })
       out:insert(b)
 
     elseif is_exercise(b) then
@@ -335,7 +483,18 @@ end
 
 return {
   Pandoc = function(doc)
-    if not is_html() then return nil end
+    counter, code_counter = 0, 0
+    -- DESIGN: outside html the tokens are left alone, but a blank is not: `⟦réponse⟧` printed as it
+    -- stands is the answer in the open. It becomes a row of underscores, and a solution's answer is
+    -- written in -- solutions first, so the second walk only meets the blanks left to ask.
+    if not is_html() then
+      doc = doc:walk({ Div = function(d)
+        if solution_kind(d) or has_class(d, "webex-solution") then
+          return d:walk({ CodeBlock = function(cb) return plain_blanks(cb, false) end })
+        end
+      end })
+      return doc:walk({ CodeBlock = function(cb) return plain_blanks(cb, true) end })
+    end
     if quarto and quarto.doc and quarto.doc.add_html_dependency then
       quarto.doc.add_html_dependency({
         name = "webexercises",
@@ -352,7 +511,6 @@ return {
         quarto.doc.include_text("in-header", '<meta name="webex-progress" content="false">')
       end
     end
-    counter = 0
     doc.blocks = process(doc.blocks, { boxed = false, exr = nil })
     return doc
   end,
