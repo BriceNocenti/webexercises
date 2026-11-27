@@ -1,0 +1,176 @@
+/* PURPOSE: the look of a table to reveal (`.tx-reveler`) in a PRESENTATION -- a correction projected
+ *   to the whole class, the reference column always shown, the answers revealed table by table.
+ * ROLE: loaded by webexercises.lua in a revealjs document only, with webex-projection.js, and never
+ *   with webex.css (a presentation has no exercise to check). The markup is written in R by
+ *   formations_stat's tx_reveler(): tabxplor's own tables (tab_html()), each in a `.tx-reveler-bloc`
+ *   with its caption (`.tabxplor-caption`, the title) and its foot (`.tx-foot`, the field); an
+ *   answer is a `span.tx-reveler-reponse` in its cell, every cell span carrying its row's
+ *   `data-focus` key.
+ * KEY CONSTRAINTS:
+ *   - A hidden answer keeps its place: transparent ink, never display:none, so nothing moves when
+ *     the teacher clicks. Its colour class (.p1-.m4) is overridden too: a coloured cell would give
+ *     the answer away before it is asked.
+ *   - No colour literal: the page's own custom properties (--r-main-color, --highlight, set per
+ *     mode by txtheme's revealjs format), each with a fallback, so one sheet serves both modes.
+ *     Borders keep tabxplor's own colour (black, or the dark mode's light grey): only their style
+ *     and width are set here.
+ *   - The answers switch sits bottom LEFT: reveal.js keeps its controls and slide number bottom
+ *     right, and txtheme its light/dark switch top right.
+ */
+
+/* Columns of TEXT, not a grid: the small tables stack in each column at their own height, where
+ * grid rows would all take the height of their longest table and leave holes. A table never breaks
+ * across two columns, and webex-projection.js chooses the number of columns and the font size. */
+.tx-reveler-grille {
+  column-count: var(--tx-colonnes, 2);
+  column-gap: 2em;
+  font-size: 30px;
+  text-align: left;
+}
+/* WARNING: display: block, never inline-block. Inline, two tables are two LINES of one paragraph,
+ * and `widows`/`orphans` (2 by default) forbid splitting a two-line paragraph across columns:
+ * column-count 2 then kept both tables in the first column. */
+.tx-reveler-bloc {
+  display: block;
+  break-inside: avoid;
+  margin: 0 0 0.8em 0;
+  padding-top: 1px;
+}
+
+/* WARNING: `separate`, never `collapse`. Collapsed, each rule is shared by two cells, half on each
+ * side; reveal.js scales the slide (x0.96 on a 1920 screen), the halves land on fractions of a pixel,
+ * and Chrome rounds them cell by cell: a header rule heavier over the first and last columns, a
+ * double rule under a Total whose strokes change width from column to column, worse under a
+ * highlighted row whose ground ran under the rule. Separate, with no spacing, every rule is drawn
+ * once, by one cell (tabxplor never puts a rule on both sides of an edge: a left rule on the first
+ * column only, a top rule on a Total, a bottom one under it), and a ground stops at the border. */
+.reveal table.tx-reveler {
+  margin: 0;
+  font-size: 1em;
+  border-collapse: separate;
+  border-spacing: 0;
+  -webkit-user-select: none;
+  user-select: none;            /* a double click or a shift click selects rows, not words */
+}
+/* The title, tabxplor's caption above the table: the variable and its field, on one line. */
+.reveal .tx-reveler-bloc .tabxplor-caption {
+  display: block;
+  width: auto;
+  min-width: 0;
+  margin: 0 0 0.2em 0;
+  font-size: 1em;
+  font-weight: bold;
+  font-style: normal;
+  white-space: nowrap;
+  color: var(--tx-h3, var(--r-heading-color, inherit));
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.reveal .tx-reveler-bloc .tx-scrollbox { margin: 0; }
+.reveal table.tx-reveler th,
+.reveal table.tx-reveler td {
+  padding: 0.12em 0.4em;
+  line-height: 1.15;
+  vertical-align: middle;
+  border-bottom-width: 0;       /* reveal.js rules every row; tabxplor's own rules come back below */
+}
+/* The column names: in the ink, bold, and ruled off from the rows. */
+.reveal table.tx-reveler thead th {
+  font-size: 0.75em;
+  font-weight: bold;
+  color: var(--r-main-color, inherit);
+  white-space: nowrap;
+  border-bottom-style: solid;
+  border-bottom-width: 1px;
+}
+/* tabxplor's row rules, which reveal.js's cell rules would otherwise beat: the Total row's top
+ * rule, and the table's bottom one (double under a Total). */
+.reveal table.tx-reveler tr.tx-bt > * { border-top-style: solid; border-top-width: 1px; }
+.reveal table.tx-reveler tr.tx-bb > * { border-bottom-style: solid; border-bottom-width: 1px; }
+.reveal table.tx-reveler tr.tx-bb2 > * { border-bottom-style: double; border-bottom-width: 3px; }
+.reveal table.tx-reveler td.tx-num { font-size: 1em; }
+.reveal table.tx-reveler tbody td.tx-rv { cursor: pointer; white-space: nowrap; }
+.reveal table.tx-reveler tbody td.tx-vname { cursor: pointer; }
+/* The full field, tabxplor's foot: as wide as the table, never floating between columns. */
+.reveal table.tx-reveler tfoot td { border: 0; padding: 0.3em 0 0 0; text-align: left; white-space: normal; }
+.reveal table.tx-reveler tfoot .tx-foot {
+  font-size: 0.85em;
+  line-height: 1.3;
+  color: var(--tx-ink-secondary, inherit);
+}
+
+/* The cells the class fills in: a faint ground says "something goes here", in both modes.
+ * WARNING: OPAQUE grounds, mixed with the slide's own, and each spilling one pixel under its right
+ * neighbour when that one is to reveal too (box-shadow). Once reveal.js scales the slide, two neighbouring
+ * cells meet on a fraction of a pixel, and two translucent grounds side by side leave a hairline
+ * seam of the row's colour between them (Différence | Ratio). `padding-box`: a ground stops at the
+ * cell's border, never between the two strokes of a double rule. */
+.reveal table.tx-reveler {
+  --tx-rv-ground: var(--r-background-color, #FFFFFF);
+  --tx-rv-case: color-mix(in srgb, #7F7F7F 8%, var(--tx-rv-ground));
+}
+.reveal table.tx-reveler td:has(> .tx-reveler-reponse) {
+  background-color: var(--tx-rv-case);
+  background-clip: padding-box;
+  cursor: pointer;
+}
+/* Only toward a neighbour to reveal too: the last column would spill out of the table. */
+.reveal table.tx-reveler td:has(> .tx-reveler-reponse):has(+ td > .tx-reveler-reponse) {
+  box-shadow: 1px 0 0 0 var(--tx-rv-case);
+}
+
+/* Hidden: the ink, and the colour class with it, until the row is revealed. */
+.tx-reveler-masque table.tx-reveler tr:not(.tx-reveler-revelee) .tx-reveler-reponse {
+  color: transparent !important;
+  text-shadow: none !important;
+}
+
+/* The rows the teacher is asking about. */
+/* On the ROW, not on each cell: two cell grounds side by side, on fractions of a pixel once the
+ * slide is scaled, leave a hairline seam between them. The faint ground of a cell to reveal still
+ * sits over it, a shade darker. */
+.reveal table.tx-reveler tr.tx-reveler-active {
+  --tx-rv-ground: color-mix(in srgb, var(--highlight, #1B7EC2) 22%, var(--r-background-color, #FFFFFF));
+  background-color: var(--tx-rv-ground);
+}
+/* The case variable is computed where it is used: under an active row, from the row's ground. */
+.reveal table.tx-reveler tr.tx-reveler-active > td:has(> .tx-reveler-reponse) {
+  --tx-rv-case: color-mix(in srgb, #7F7F7F 8%, var(--tx-rv-ground));
+}
+.reveal table.tx-reveler tr.tx-reveler-active > td.tx-rv {
+  box-shadow: inset 4px 0 0 var(--highlight, #1B7EC2);
+}
+
+/* One line over the grid (what a weighting adjusts, for instance): body text, not a heading. */
+.reveal .tx-reveler-chapeau {
+  margin: 0 0 0.5em 0;
+  font-size: 26px;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.tx-reveler-notes {
+  margin-top: 0.4em;
+  font-size: 18px;
+  line-height: 1.35;
+  color: var(--tx-ink-secondary, inherit);
+}
+.tx-reveler-notes p { margin: 0.15em 0; }
+
+.tx-reveler-bouton {
+  position: fixed;
+  left: 16px;
+  bottom: 12px;
+  z-index: 40;
+  padding: 4px 10px;
+  font: 14px/1.2 "DejaVu Sans", Arial, Helvetica, sans-serif;
+  color: var(--r-main-color, #34332C);
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  opacity: 0.6;
+  cursor: pointer;
+}
+.tx-reveler-bouton:hover { opacity: 1; }
+@media print { .tx-reveler-bouton { display: none; } }

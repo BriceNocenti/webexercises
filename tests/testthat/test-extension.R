@@ -9,8 +9,9 @@ test_that("both extension copies are the package's own assets, byte for byte", {
   skip_if_not(dir.exists("../../inst/_extensions"), "source tree only")
   for (d in c("inst/_extensions/webexercises", "_extensions/webexercises")) {
     expect_equal(Sys.readlink(file.path("../..", d)), "", info = d)
-    for (f in c("webex.css", "webex.js", "_extension.yml", "webexercises.lua")) {
-      src <- if (f %in% c("webex.css", "webex.js")) file.path("../..", "inst/reports/default", f)
+    assets <- c("webex.css", "webex.js", "webex-projection.css", "webex-projection.js")
+    for (f in c(assets, "_extension.yml", "webexercises.lua")) {
+      src <- if (f %in% assets) file.path("../..", "inst/reports/default", f)
              else file.path("../..", "inst/_extensions/webexercises", f)
       expect_identical(readLines(src, warn = FALSE),
                        readLines(file.path("../..", d, f), warn = FALSE),

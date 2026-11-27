@@ -218,8 +218,14 @@ local function check_blanks(text)
   end
 end
 
+-- DESIGN: five characters at least, like fitb(code = TRUE): a blank as wide as a one-character
+-- answer (`ref = c(AGE_4 = ⟦4⟧)`) is a hairline nobody sees. A short blank therefore shifts the
+-- rest of its line by a few columns; a blank of five characters or more still takes exactly the
+-- place of its answer.
+local MIN_WIDTH = 5
+
 local function width(a)
-  return math.min(100, utf8.len(a) or #a)     -- characters, like R's nchar()
+  return math.max(MIN_WIDTH, math.min(100, utf8.len(a) or #a))     -- characters, like R's nchar()
 end
 
 -- the block rebuilt from its parts, each answer spelled by `fill(answer, i)`
@@ -494,6 +500,27 @@ return {
         end
       end })
       return doc:walk({ CodeBlock = function(cb) return plain_blanks(cb, true) end })
+    end
+    -- DESIGN: a PRESENTATION (revealjs) is a correction projected to the class, not a page of
+    --   exercises: it gets webex-projection.css/js -- the tables to reveal that formations_stat's
+    --   tx_reveler() writes, and their answers switch -- and nothing of webex.js, whose progress box
+    --   and red reset bar would sit on every slide. Exercise markup is left as it stands, and said:
+    --   without webex.js a `::: solution` would print its answer in the open.
+    if quarto and quarto.doc and quarto.doc.is_format and quarto.doc.is_format("revealjs") then
+      local found = false
+      doc:walk({ Div = function(d)
+        if solution_kind(d) or (d.identifier or ""):match("^exr%-") then found = true end
+      end })
+      if found then warn("une présentation ne porte pas d'exercice : `#exr-`, `::: solution` et `::: correction` n'y sont pas traités.") end
+      if quarto.doc.add_html_dependency then
+        quarto.doc.add_html_dependency({
+          name = "webex-projection",
+          version = "1.2.0",
+          stylesheets = { "webex-projection.css" },
+          scripts = { "webex-projection.js" },
+        })
+      end
+      return doc
     end
     if quarto and quarto.doc and quarto.doc.add_html_dependency then
       quarto.doc.add_html_dependency({

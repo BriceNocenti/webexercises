@@ -181,8 +181,11 @@ test_that("a code block with blanks keeps its highlighting and gets fitb(code = 
   want <- vapply(c("c(A, B)", 'pct = "row"', "na = 'drop'", "|> f()", "été", "1"),
                  function(a) as.character(fitb(a, code = TRUE)), "")
   expect_identical(fields_of(html), unname(want))
-  # as wide as its answer, in characters and not in bytes
-  expect_match(html, "data-answer='[\"été\"]' style='width: 3ch'/>", fixed = TRUE)
+  # as wide as its answer, in characters and not in bytes ("na = 'drop'" is 11 of each, "été" is
+  # 3 characters and 5 bytes) -- and five characters at least, so a short blank can be seen
+  expect_match(html, "style='width: 11ch'/>", fixed = TRUE)
+  expect_match(html, "data-answer='[\"été\"]' style='width: 5ch'/>", fixed = TRUE)
+  expect_match(html, "data-answer='[\"1\"]' style='width: 5ch'/>", fixed = TRUE)
 
   # ids of our own, never pandoc's `cb1`, which Quarto hands its own blocks; a block written with
   # no language is R, so it gets highlighted and a copy button

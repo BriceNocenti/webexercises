@@ -82,6 +82,15 @@ test_that("defaults", {
     as.character(fitb('pct = "row"', code = TRUE)),
     "<input class='webex-solveme nospaces webex-code' size='11' data-answer='[\"pct = \\\"row\\\"\"]'/>"
   )
+  # a code field is five characters wide at least; a width given by hand is kept
+  expect_equal(
+    as.character(fitb("4", code = TRUE)),
+    "<input class='webex-solveme nospaces webex-code' size='5' data-answer='[\"4\"]'/>"
+  )
+  expect_equal(
+    as.character(fitb("4", code = TRUE, width = 2)),
+    "<input class='webex-solveme nospaces webex-code' size='2' data-answer='[\"4\"]'/>"
+  )
 })
 
 # `tol` used to be written by opening data-tol in the middle of the class attribute, so anything

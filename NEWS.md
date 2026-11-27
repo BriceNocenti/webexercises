@@ -1,5 +1,39 @@
 # webexercises (development version)
 
+* **A presentation gets the tables to reveal, not the exercises.** In a revealjs document the
+  filter puts `webex-projection.css` and `webex-projection.js` on the page instead of `webex.css`
+  and `webex.js` (no count, no reset bar on every slide), and warns if the document holds exercise
+  markup. A table to reveal is tabxplor's own (`table.tx-reveler`, equipped by formations_stat's
+  `tx_reveler()`): a click on an answer (`span.tx-reveler-reponse`) reveals every row sharing its
+  `data-focus` key; a click on a row label puts those rows in focus, a click on the title the whole
+  table, a double click one row, Ctrl/Cmd/Shift + click adds or removes one; a switch at the bottom
+  left hides or shows every answer -- shown when the page opens, nothing stored. The script chooses
+  the grid's number of columns and its font size so that the slide holds it. A one-line lead
+  (`p.tx-reveler-chapeau`) can sit over the grid, in body text. The table's borders are SEPARATE,
+  not collapsed: reveal.js scales the slide, and a rule shared by two cells landed on fractions of
+  a pixel, heavier over some columns than others (the header's top rule, a Total's double rule).
+  The focus colours the row, not each cell, and a cell to reveal has an opaque ground spilling one
+  pixel under its neighbour: translucent grounds side by side left a hairline seam. Tables of the
+  same shape share their column widths, so that a column of the grid lines up; the band kept free
+  at the bottom for the switch is narrower (36 px).
+* **A code field is five characters wide at least**, in a code block with blanks (`⟦4⟧`) as in
+  `fitb("4", code = TRUE)`: a one-character field in monospace was a hairline. A blank shorter
+  than five characters therefore shifts the rest of its line; a longer one still takes exactly
+  the place of its answer. A `width` given by hand is kept.
+* **In a Quarto book, the count is the chapter's.** The box goes under the book's sidebar
+  (`#quarto-sidebar .sidebar-menu-container`) rather than in the margin, and its main line names the
+  chapter being read: `--webex-progress-section`, "Exercices section {n} : ". An unnumbered page
+  (the index, an appendix) keeps the plain label.
+* The reset button says what it did. The first click ARMS it: a solid red fill, the page's ground
+  as ink, its own label, a ring that pulses twice, and it disarms after six seconds or on blur. The
+  second click erases, then shows "✓ Réponses effacées" (`--webex-reset-done`) in the verdict green
+  for a moment, and every exercise that held an answer flashes once (`.webex-just-reset`). Neither
+  animation runs under `prefers-reduced-motion`.
+* The reset button goes into the author's line under the title (`.txtheme-byline`, written by the
+  txtheme format), else after a title block that HOLDS a title, else after the first H1. A title
+  block without a title -- the one Quarto writes for `author:` alone, before the body -- is no
+  longer an anchor: the button used to sit above the page's title.
+
 * **a code block with blanks.** In a Quarto document, an ordinary fenced code block in which a
   blank is written `⟦answer⟧` renders with its highlighting intact and a field in place of each
   answer, exactly as wide as it: the columns after it stay aligned. The field is

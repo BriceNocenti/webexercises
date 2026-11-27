@@ -33,6 +33,7 @@ function simple(n, sel) {
   const neg = /^(.*?):not\((.+)\)$/.exec(sel);           // `.a:not(.b)`, which webex.js writes
   if (neg) return (neg[1] === "" || simple(n, neg[1])) && !simple(n, neg[2]);
   if (sel.startsWith(".")) return n.classList.contains(sel.slice(1));
+  if (sel.startsWith("#")) return n.id === sel.slice(1);
   if (sel === "[id^='exr-']") return typeof n.id === "string" && n.id.indexOf("exr-") === 0;
   return n.tag === sel;
 }
@@ -323,6 +324,7 @@ const LABELS = { "--show_answers": '"Soumettre"', "--try_again": '"Réessayer"',
                  "--welldone": '"Bien joué !"',
                  "--webex-reset": '"⚠︎ Réinitialiser mes réponses"',
                  "--webex-reset-confirm": '"⚠︎ Confirmer"',
+                 "--webex-reset-done": '"✓ Réponses effacées"',
                  "--webex-progress": '"Exercices terminés :"',
                  "--webex-progress-bonus": '"Exercices bonus :"' };
 global.window.getComputedStyle = () => ({ getPropertyValue: n => LABELS[n] || "" });
@@ -502,12 +504,37 @@ check("la barre est posée",  String(main.kids.length), "2");
 check("elle ne porte que le bouton", String(main.kids[0].kids.length), "1");
 check("... avec son libellé", main.kids[0].kids[0].textContent, "⚠︎ Réinitialiser mes réponses");
 
+// OÙ elle se pose. PANNE GARDÉE : une séance dit `pagetitle:` et porte son titre en H1 dans le
+// corps ; Quarto écrivait alors, pour l'auteur seul, un en-tête SANS titre avant le corps -- et le
+// bouton, ancré à cet en-tête, se retrouvait au-dessus du titre de la page.
+function posee(...kids) {
+  const m = new El("main").add(...kids, section("exr-pose", field([1], {tol: 0.1})));
+  page(new El("body").add(m));
+  global.document.querySelector = sel => sel === "main" ? m : null;
+  webex_list = webex_widgets();
+  webex_bar();
+  const bar = m.getElementsByClassName("webex-reset-bar")[0];
+  const p = bar.parentElement;
+  return (p === m ? "main" : p.className || p.tag) + " après " +
+         (p === m ? (p.kids[p.kids.indexOf(bar) - 1] || {}).tag || "rien" : "-");
+}
+const titre1 = () => new El("h1");
+check("dans la ligne de l'auteur, sous le H1",
+      posee(titre1(), new El("div", "txtheme-byline")), "txtheme-byline après -");
+check("un en-tête sans titre n'est pas un repère",
+      posee(new El("header", "", { id: "title-block-header" }), titre1()), "main après h1");
+check("un en-tête titré en est un",
+      posee(new El("header", "", { id: "title-block-header" }).add(new El("h1", "title")), titre1()),
+      "main après header");
+
 // --- et ce que le bouton fait : tout défaire SANS recharger --------------------------------------
 // Un `location.reload()` perdrait le mode sombre : Quarto garde ce choix dans une variable, et non
 // dans localStorage, dès que la page est ouverte comme un fichier -- ce qu'une séance est toujours.
 const rq  = field([7], {tol: 0.1});
 const rs  = section("exr-reset", rq);
-const rbar = new El("main").add(rs);
+const rbox = new El("div", "webex-box").add(rs);
+const rvide = new El("div", "webex-box").add(section("exr-reset-vide", field([3], {tol: 0.1})));
+const rbar = new El("main").add(rbox, rvide);
 rbar.insertBefore = function (n) { n.parentElement = this; this.kids.unshift(n); };
 rbar.firstChild = null;
 page(new El("body").add(rbar));
@@ -519,9 +546,14 @@ check_func.call(rs.btn);                       // soumis, et juste : le bouton s
 webex_ready = true; webex_save();
 check("avant la remise à zéro", String(webex_store.size()), "1");
 
+// Les minuteries sont retenues ici et déclenchées à la main : le libellé « effacé » dure un moment.
+const minuteries = [];
+global.setTimeout = f => minuteries.push(f);
+global.clearTimeout = () => {};
 webex_bar();
 const reset = rbar.kids[0].kids[0];
 reset.onclick.call(reset);                     // premier clic : le bouton s'arme
+check("armé, il le dit",            reset.dataset.state + "|" + reset.textContent, "armed|⚠︎ Confirmer");
 reset.onclick.call(reset);                     // second : il efface
 check("la réponse est effacée",     rq.value + "|" + rq.classList.list(), "|(aucune)");
 check("la section est rouverte",    rs.classList.contains("unchecked") ? "ouverte" : "soumise",
@@ -531,7 +563,18 @@ check("le champ est dégelé",        rs.btn.parentElement === rs && !rq.attrs.d
                                     "libre");
 check("le compteur repart de zéro", label(rs), "0 / 1 correct");
 check("et le stockage est vide",    String(webex_store.size()), "0");
-check("le libellé revient",         reset.textContent, "⚠︎ Réinitialiser mes réponses");
+// L'effacement se VOIT : le bouton le dit un moment, et l'exercice répondu s'éclaire -- lui seul.
+check("le bouton dit que c'est fait", reset.dataset.state + "|" + reset.textContent,
+                                      "done|✓ Réponses effacées");
+check("l'exercice répondu s'éclaire",      rbox.classList.contains("webex-just-reset") ? "oui" : "non", "oui");
+check("... pas celui qui n'avait rien",    rvide.classList.contains("webex-just-reset") ? "oui" : "non", "non");
+minuteries.splice(0).forEach(f => f());
+check("puis le libellé revient",    reset.textContent, "⚠︎ Réinitialiser mes réponses");
+check("... et l'éclair s'éteint",   rbox.classList.contains("webex-just-reset") ? "oui" : "non", "non");
+// un bouton armé qui perd le focus se désarme ; le message « effacé », lui, ne s'efface pas au blur
+reset.onclick.call(reset); reset.onblur.call(reset);
+check("armé puis quitté : désarmé", reset.dataset.state + "|" + reset.textContent,
+                                    "|⚠︎ Réinitialiser mes réponses");
 
 // --- un tableau à plusieurs cases : chacune compte pour elle-même --------------------------------
 // PANNE GARDÉE : le piège n'est pas le clic mais le COMPTAGE. Une enveloppe valant un point quel
@@ -653,6 +696,30 @@ page(new El("body").add(new El("meta", "", { name: "webex-progress", content: "f
                         boxed("exr-sans", section("exr-sans", field([1], {tol: 0.1})))));
 update_total_correct();
 check("compteur retiré par le YAML",  lu(mo) || "(aucune boîte)",          "(aucune boîte)");
+
+// DANS UN LIVRE, LE COMPTE EST CELUI DU CHAPITRE. La boîte va sous la colonne du livre -- où
+// txtheme range aussi la table de la page --, jamais dans la marge ; la ligne principale dit le
+// numéro du chapitre, qu'on ne la lise pas comme le compte du livre entier. Une page sans numéro
+// (l'index, une annexe) garde le libellé ordinaire.
+LABELS["--webex-progress-section"] = '"Exercices section {n} :"';
+const livre = n => {
+  const side = new El("nav"); side.setAttribute("id", "quarto-sidebar");
+  const menu = new El("div", "sidebar-menu-container");
+  const head = new El("header"); head.setAttribute("id", "title-block-header");
+  if (n) head.add(new El("span", "chapter-number", { textContent: n }));
+  return { side: side.add(menu), menu, head };
+};
+const lv = livre("2"), mlv = marge();
+page(new El("body").add(lv.side, mlv, lv.head,
+                        boxed("exr-livre", section("exr-livre", field([1], {tol: 0.1})))));
+update_total_correct();
+check("livre : sous la colonne du livre", lu(lv.menu), "webex-progress-main Exercices section 2 : 0/1");
+check("livre : rien dans la marge",       lu(mlv) || "(aucune boîte)",  "(aucune boîte)");
+const li = livre(null);
+page(new El("body").add(li.side, li.head,
+                        boxed("exr-index", section("exr-index", field([1], {tol: 0.1})))));
+update_total_correct();
+check("livre, page sans numéro",          lu(li.menu), "webex-progress-main Exercices terminés : 0/1");
 
 // UNE SOUMISSION VIDE NE FAIT RIEN. Un clic sur « Soumettre » quand AUCUNE question de la section
 // n'a de réponse laisse la section ouverte, et le bouton ne fait que secouer ; une réponse, d'un

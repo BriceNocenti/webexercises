@@ -752,8 +752,10 @@ function webex_progress_render() {
   if (lines[0][2][1] === 0 && lines[1][2][1] === 0) return;
 
   var el = document.getElementsByClassName("webex-progress")[0];
+  var chapitre = webex_book_chapter();
   if (!el) {
-    var host = document.getElementById("quarto-margin-sidebar") ||
+    var host = webex_book_menu() ||
+               document.getElementById("quarto-margin-sidebar") ||
                document.getElementsByClassName("webex-reset-bar")[0];
     if (!host) return;                       /* nowhere yet: the next verdict will place it */
     el = document.createElement("div");
@@ -769,9 +771,29 @@ function webex_progress_render() {
       line.className = l[0];
       el.appendChild(line);
     }
-    line.textContent = css.getPropertyValue(l[1]).replace(/"/g, '').trim() + " " +
-                       l[2][0] + "/" + l[2][1];
+    var label = css.getPropertyValue(l[1]).replace(/"/g, '').trim();
+    /* In a book the count is the CHAPTER's, not the book's: the main line says which one. */
+    var section = chapitre && l[1] === "--webex-progress" ?
+      css.getPropertyValue("--webex-progress-section").replace(/"/g, '').trim() : "";
+    if (section) label = section.replace("{n}", chapitre);
+    line.textContent = label + " " + l[2][0] + "/" + l[2][1];
   });
+}
+
+/* A Quarto book (or site) with a sidebar: the book's own column, where the page's contents also go
+   (txtheme puts them under the chapter being read), and the count under them. `null` elsewhere. */
+function webex_book_menu() {
+  var side = document.getElementById("quarto-sidebar");
+  return side ? side.getElementsByClassName("sidebar-menu-container")[0] || null : null;
+}
+
+/* The number of the chapter being read -- what Quarto writes in the title of a numbered chapter.
+   An unnumbered page (the index, an appendix) has none, and keeps the plain label. */
+function webex_book_chapter() {
+  if (!webex_book_menu()) return "";
+  var head = document.getElementById("title-block-header");
+  var n = head && head.getElementsByClassName("chapter-number")[0];
+  return n ? n.textContent.trim() : "";
 }
 
 /* `webex-progress: false` in the document's YAML: the Lua filter writes it as a <meta> in the head.
@@ -787,14 +809,23 @@ function webex_progress_off() {
 /* The one visible sign that the page remembers: the way back to a blank page. Written by the script
  * and not by the author, so a séance carries it without a word of markdown -- and does NOT carry it
  * where the storage does not work, which is the whole of the promise. There is no sentence beside
- * it: a button offering to erase your answers has already said that they are kept. Its two labels
- * are CSS content, like every other string in this file, so `lang:` translates them. */
+ * it: a button offering to erase your answers has already said that they are kept. Its three labels
+ * are CSS content, like every other string in this file, so `lang:` translates them.
+ * Two steps rather than a confirm() dialog: the first click ARMS the button -- it fills with red and
+ * asks in its own label --, the second erases. An armed button disarms when it loses focus, or on
+ * its own after a few seconds, so a stray click cannot erase a fortnight of work.
+ * DESIGN: erasing must be SEEN to happen, or a student clicks again and wonders. The button then
+ *   says so for a moment ("Réponses effacées", in the verdict green), and every exercise that held
+ *   an answer flashes once -- the answers vanish where the eye already is.                       */
+var WEBEX_ARMED_MS = 6000, WEBEX_DONE_MS = 2500;
+
 function webex_bar() {
   if (!webex_store || !webex_list || webex_list.length === 0) return;
 
   var css  = window.getComputedStyle(document.documentElement);
   var prop = function (n) { return css.getPropertyValue(n).replace(/"/g, "").trim(); };
-  var label = prop("--webex-reset"), armed = prop("--webex-reset-confirm");
+  var label = prop("--webex-reset"), armed = prop("--webex-reset-confirm"),
+      done = prop("--webex-reset-done") || label;
 
   var bar = document.createElement("div");
   bar.className = "webex-reset-bar";
@@ -804,30 +835,87 @@ function webex_bar() {
   btn.type = "button";
   btn.textContent = label;
 
-  /* Two steps rather than a confirm() dialog: the button asks in its own label, and disarms as
-   * soon as it loses focus, so a stray click cannot erase a fortnight of work. */
+  var timer = null;
+  var rest = function () {
+    clearTimeout(timer);
+    btn.dataset.state = "";
+    btn.textContent = label;
+  };
+
   btn.onclick = function () {
-    if (this.dataset.armed !== "1") {
-      this.dataset.armed = "1";
+    if (this.dataset.state !== "armed") {
+      clearTimeout(timer);
+      this.dataset.state = "armed";
       this.textContent = armed;
+      timer = setTimeout(rest, WEBEX_ARMED_MS);
       return;
     }
+    var touched = webex_answered_boxes();
     try { webex_store.removeItem(webex_page); } catch (e) {}
     webex_clear();
-    this.dataset.armed = "";
-    this.textContent = label;
+    clearTimeout(timer);
+    this.dataset.state = "done";
+    this.textContent = done;
+    webex_flash(touched);
+    timer = setTimeout(rest, WEBEX_DONE_MS);
   };
-  btn.onblur = function () {
-    this.dataset.armed = "";
-    this.textContent = label;
-  };
+  /* Only an ARMED button disarms on blur: the "erased" message stays its few seconds even when the
+   * reader has already clicked elsewhere. */
+  btn.onblur = function () { if (this.dataset.state === "armed") rest(); };
 
   bar.appendChild(btn);
+  webex_bar_place(bar);
+}
 
-  var host  = document.querySelector("main") || document.body;
+/* Where the button goes, first match wins:
+ *   1. into the author's line under the title (`.txtheme-byline`, written by the txtheme format on
+ *      a page whose title is the body's first H1), where it sits on the right of the name;
+ *   2. after a title block that holds a title (a book chapter, a document with `title:`);
+ *   3. after the first H1 of the page;
+ *   4. at the head of <main>.
+ * WARNING: a title block WITHOUT a title is not an anchor. Quarto writes one for an author alone,
+ *   before the body -- anchoring there put the button above the page's title. */
+function webex_bar_place(bar) {
+  var host = document.querySelector("main") || document.body;
+  var line = host.querySelector(".txtheme-byline");
+  if (line) { line.appendChild(bar); return; }
+
   var title = host.querySelector("#title-block-header");
-  if (title && title.parentNode === host) host.insertBefore(bar, title.nextSibling);
+  var anchor = title && title.querySelector(".title") ? title : host.querySelector("h1");
+  if (anchor) anchor.parentElement.insertBefore(bar, anchor.nextSibling);
   else host.insertBefore(bar, host.firstChild);
+}
+
+/* The numbered exercises and boxes that hold an answer or a submitted section, read BEFORE the
+ * page is cleared -- afterwards nothing tells them apart. */
+function webex_answered_boxes() {
+  var boxes = document.getElementsByClassName("webex-box"), out = [], i;
+  for (i = 0; i < boxes.length; i++) {
+    var b = boxes[i], hit = false, els, j;
+    els = b.querySelectorAll(".webex-solveme, textarea");
+    for (j = 0; j < els.length && !hit; j++) if (els[j].value) hit = true;
+    els = b.querySelectorAll(".webex-radiogroup input, .webex-checkbox input");
+    for (j = 0; j < els.length && !hit; j++) if (els[j].checked) hit = true;
+    els = b.getElementsByClassName("webex-select");
+    for (j = 0; j < els.length && !hit; j++) if (els[j].selectedIndex > 0) hit = true;
+    if (!hit && b.querySelector(".webex-check:not(.unchecked)")) hit = true;
+    if (!hit && b.classList.contains("webex-check") && !b.classList.contains("unchecked")) hit = true;
+    /* A nested box is flashed with its parent, never on its own on top of it. */
+    if (hit && !(b.parentElement && b.parentElement.closest(".webex-box"))) out.push(b);
+  }
+  return out;
+}
+
+/* One brief flash per box (webex.css, `.webex-just-reset`), removed when it is over so a second
+ * reset flashes again. The class is taken off first and the layout read, which restarts the
+ * animation on a box that is still flashing. */
+function webex_flash(boxes) {
+  boxes.forEach(function (b) {
+    b.classList.remove("webex-just-reset");
+    void b.offsetWidth;
+    b.classList.add("webex-just-reset");
+    setTimeout(function () { b.classList.remove("webex-just-reset"); }, 1200);
+  });
 }
 
 /* === SECTION: copying a code block with blanks ======================================

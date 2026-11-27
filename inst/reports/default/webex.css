@@ -26,8 +26,11 @@
 
   --webex-reset: "⚠︎ Reset my answers";
   --webex-reset-confirm: "⚠︎ Confirm — erase everything";
+  --webex-reset-done: "✓ Answers erased";
 
   --webex-progress:       "Exercises completed: ";
+  /* in a numbered chapter of a book, the count is that chapter's ({n}: its number) */
+  --webex-progress-section: "Exercises, section {n}: ";
   --webex-progress-bonus: "Bonus exercises: ";
   --webex-cells:          " cells to find";
 }
@@ -172,7 +175,8 @@ input.webex-solveme.webex-correct,
 }
 
 /* A BLANK IN A CODE BLOCK (the Lua filter's `⟦answer⟧`) takes the place of its answer, no more:
- * the filter sets `width: Nch` for an answer of N characters, and these rules make that the whole
+ * the filter sets `width: Nch` for an answer of N characters (five at least, so that a short blank
+ * can be seen), and these rules make that the whole
  * advance of the field -- content box, no padding, a 1px border paid back by a -1px margin -- so
  * the columns after it stay aligned with the lines above and below. `font: inherit` gives it the
  * block's own monospace face, size and line height; `color: inherit` the ink of the token it sits
@@ -190,6 +194,12 @@ input.webex-solveme.webex-correct,
     vertical-align: baseline;
 }
 .sourceCode input.webex-solveme.webex-code:focus-visible { outline-offset: 1px; }
+/* A blank must be seen at first glance, on a code block's own background, in both modes: a dashed
+ * frame in the page's ordinary ink (dark on a light page, light on a dark one) -- until a verdict,
+ * whose own colours then take over. */
+.sourceCode input.webex-solveme.webex-code:not(.webex-correct):not(.webex-incorrect) {
+    border: 1px dashed var(--bs-body-color, currentColor);
+}
 
 .webex-check_incorrect {
     color: var(--incorrect_text);
@@ -510,6 +520,10 @@ form > textarea[name^="text_"] + br { display: none; }
  * nothing here: the only frame inside a box is a `.webex-inset`, which is not a `.webex-box`.                    */
 .webex-solution                     { height: 4em; }
 .webex-solution.open                { height: auto; }
+/* A folded solution shows its button and nothing else: the first line of what it hides -- the top
+ * of a table's column names -- must not peek out under the button, so the closed button keeps a
+ * little more room below it. Open, the spacing is the usual one. */
+.webex-solution:not(.open) > button:first-child { margin-bottom: 1.25em; }
 /* WARNING: no left inset on the CONTAINER, margin or padding. A solution's button and the
  * section's check button are two buttons of the same box, and any indent on one of them reads as
  * an accident: they share a left edge because both take it from the same `margin-left` in the
@@ -622,8 +636,10 @@ form > textarea[name^="text_"] + br { display: none; }
 
   --webex-reset:         "⚠︎ Réinitialiser mes réponses";
   --webex-reset-confirm: "⚠︎ Confirmer — tout effacer";
+  --webex-reset-done:    "✓ Réponses effacées";
 
   --webex-progress:       "Exercices terminés : ";
+  --webex-progress-section: "Exercices section {n} : ";
   --webex-progress-bonus: "Exercices bonus : ";
   --webex-cells:          " cases à trouver";
 }
@@ -694,15 +710,51 @@ html.dark {
   background-color: color-mix(in srgb, var(--incorrect_text, #c60800) 15%, transparent);
 }
 
-/* armed: the second click erases, so the button stops being discreet -- by fill and by its own
- * label ("Confirmer -- tout effacer"), never by inverting the ink, which `--webex-field-bg:
- * transparent` would make invisible on a dark page. */
-.webex-reset-button[data-armed="1"] {
-  background-color: color-mix(in srgb, var(--incorrect_text, #c60800) 25%, transparent);
+/* On the author's line under the title (txtheme's `.txtheme-byline`), the button is the right-hand
+ * half of a row: the line owns the spacing, the bar none of its own. */
+.txtheme-byline > .webex-reset-bar { margin-block: 0; }
+
+/* ARMED: the second click erases, so the button stops being discreet -- a solid red fill, the page's
+ * own ground as its ink, its own label ("Confirmer -- tout effacer"), and a ring that pulses twice
+ * to say "again". `--bs-body-bg` is the one ink that holds on that red in both modes (white on
+ * #c60800, 5.9:1; the dark page's near-black on #FF7F6E, about 7:1); the fallback is white.     */
+.webex-reset-button[data-state="armed"] {
+  background-color: var(--incorrect_text, #c60800);
+  color: var(--bs-body-bg, #fff);
+  animation: webex-reset-armed 0.9s ease-out 2;
+}
+@keyframes webex-reset-armed {
+  0%   { box-shadow: 0 0 0 0   color-mix(in srgb, var(--incorrect_text, #c60800) 55%, transparent); }
+  100% { box-shadow: 0 0 0 0.6em color-mix(in srgb, var(--incorrect_text, #c60800) 0%, transparent); }
+}
+
+/* DONE: for a moment after erasing, the button says so, in the verdict green -- the one colour this
+ * stylesheet keeps for "this worked". It is not clickable-looking: no fill, no hover. */
+.webex-reset-button[data-state="done"],
+.webex-reset-button[data-state="done"]:hover,
+.webex-reset-button[data-state="done"]:focus-visible {
+  border-color: var(--correct_text, #007E3D);
+  color: var(--correct_text, #007E3D);
+  background-color: color-mix(in srgb, var(--correct_text, #007E3D) 12%, transparent);
+  cursor: default;
+}
+
+/* Every exercise that held an answer flashes once when the page is erased (webex_flash()): the
+ * answers disappear where the reader is already looking, so the erasure is seen, not inferred. */
+.webex-just-reset { animation: webex-just-reset 1.1s ease-out; }
+@keyframes webex-just-reset {
+  0%   { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--highlight, #467AAC) 16%, transparent); }
+  100% { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--highlight, #467AAC) 0%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .webex-reset-button[data-state="armed"],
+  .webex-just-reset { animation: none; }
 }
 
 /* -- how far through the page one is ---------------------------------------------------------------
- * Inserted by webex.js under the table of contents, and only where there is something to count.
+ * Inserted by webex.js under the table of contents -- in a book, under the book's column, which
+ * then holds the page's contents too -- and only where there is something to count.
  * It borrows the border of a box and the type size of the contents column, and NOTHING of the
  * verdict palette: a count of what is done is a state, not a mark. Nielsen's first heuristic is
  * the whole of the argument -- a two-thousand-line session is crossable when one knows what is
@@ -718,6 +770,8 @@ html.dark {
 }
 /* in the header bar, beside the red button, it is a neighbour and not a block of its own */
 .webex-reset-bar > .webex-progress { margin-block: 0; }
+/* in a book's column, under the chapters and the page's contents */
+.sidebar-menu-container > .webex-progress { margin-block: 1.2em 0.6em; }
 /* The bonus is SECONDARY, and says so by stepping back to the page's own ink and weight -- not by a
  * colour of its own, which would read as one more thing to reach. `--bs-body-color` is that ink
  * under Bootstrap (Quarto, pkgdown); elsewhere the box's accent is inherited, still unbolded.    */

@@ -1,7 +1,10 @@
 # PURPOSE: the Quarto face of webexercises -- one filter that puts webex.css and webex.js on the
 #   page, so a project writes `filters: [webexercises]` and nothing else.
 # ROLE: hand-written. webex.css and webex.js beside it are COPIES of inst/reports/default/, kept in
-#   step by dev/sync_extension.R and asserted by tests/testthat/test-extension.R.
+#   step by dev/sync_extension.R and asserted by tests/testthat/test-extension.R -- as are
+#   webex-projection.css and webex-projection.js, which the filter puts on a revealjs presentation
+#   INSTEAD of the other two (a correction projected to the class: tables whose answers a click
+#   reveals).
 #
 # WHY A FILTER AND NOT A FORMAT. A format would have to be NAMED by the document
 # (`format: webexercises-html`), which makes the exercises and the page theme compete for the same

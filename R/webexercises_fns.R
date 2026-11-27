@@ -55,6 +55,7 @@ webex_id <- function(prefix) {
 #'   does in R (`'row'` is accepted for `"row"`). Typographic quotes are
 #'   not accepted, because R refuses them. Meant for an argument or a short
 #'   line, e.g. `fitb('levels = "first"', code = TRUE)`.
+#'   Such a box is five characters wide at least.
 #' @details Writes html code that creates an input box widget. Call
 #'   this function inline in an RMarkdown document. See the Web
 #'   Exercises RMarkdown template for examples of its use in
@@ -104,6 +105,9 @@ fitb <- function(answer,
 
   # if width not set, calculate it from max length answer, up to limit of 100
   calculated_width <- min(100, max(nchar(answer)))
+  # DESIGN: a code field is five characters wide at least, in a sentence as in a code block with
+  # blanks (the Lua filter's MIN_WIDTH): a one-character field in monospace is too thin to be seen.
+  if (code) calculated_width <- max(5L, calculated_width)
 
   answers <- jsonlite::toJSON(as.character(answer))
   answers <- gsub("\'", "&apos;", answers, fixed = TRUE)

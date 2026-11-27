@@ -11,8 +11,11 @@
 #   `_extensions/` -- `quarto add` fails outright, and a linked FILTER is simply never found.
 EXT <- c("inst/_extensions/webexercises", "_extensions/webexercises")
 for (d in EXT) dir.create(d, showWarnings = FALSE, recursive = TRUE)
-for (f in c("_extension.yml", "webexercises.lua", "webex.css", "webex.js")) {
-  src <- if (f %in% c("webex.css", "webex.js")) file.path("inst/reports/default", f) else
+# The four browser assets: the exercises (webex.*) and, for a presentation, the tables to reveal
+#   (webex-projection.*), which webexercises.lua loads instead in a revealjs document.
+ASSETS <- c("webex.css", "webex.js", "webex-projection.css", "webex-projection.js")
+for (f in c("_extension.yml", "webexercises.lua", ASSETS)) {
+  src <- if (f %in% ASSETS) file.path("inst/reports/default", f) else
     file.path(EXT[[1]], f)
   for (d in EXT) if (normalizePath(src, mustWork = FALSE) != normalizePath(file.path(d, f), mustWork = FALSE)) {
     file.copy(src, file.path(d, f), overwrite = TRUE)

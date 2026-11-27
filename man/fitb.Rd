@@ -42,7 +42,8 @@ all answers with `|` before matching).}
 a monospace font, and a single quote counts as a double quote, as it
 does in R (`'row'` is accepted for `"row"`). Typographic quotes are
 not accepted, because R refuses them. Meant for an argument or a short
-line, e.g. `fitb('levels = "first"', code = TRUE)`.}
+line, e.g. `fitb('levels = "first"', code = TRUE)`.
+Such a box is five characters wide at least.}
 }
 \value{
 A character string with HTML code to generate an input box.
