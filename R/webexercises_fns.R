@@ -459,14 +459,23 @@ escape_regex <- function(string) {
 #'   surrounding text, so the box stays visible on a light page and on a dark one.
 #' @param text Prefilled text, which the reader has to delete before writing. Empty by default.
 #' @param placeholder Greyed invitation shown while the box is empty, and gone at the first
-#'   keystroke. Defaults to `getOption("webexercices_textbox_text")`; `""` for none.
+#'   keystroke. Defaults to `getOption("webexercices_textbox_text")`; `""` for none. Given
+#'   explicitly, it is kept even where `mots` gates a button, whose invitation the page would
+#'   otherwise write.
+#' @param mots Number of words the reader has to write before the `::: correction` that follows
+#'   the box can be opened. The box then shows a word count under it. `0` (the default, from
+#'   `getOption("webexercices_textbox_mots", 0)`) writes neither the count nor the gate. A low
+#'   threshold, about a sentence: it asks for an attempt, it is not a length to reach. With no
+#'   correction right after it, a box inside a checked section gates that section's submit
+#'   button instead: "choose, then say why".
 #'
 #' @return Html text.
 #' @export
 textbox <- function(rows = 10, cols = 100,
                     border_size = 2,  border_color = "currentColor",
                     text = "",
-                    placeholder = getOption("webexercices_textbox_text")
+                    placeholder = getOption("webexercices_textbox_text"),
+                    mots = getOption("webexercices_textbox_mots", 0)
 ) {
   # DESIGN: the invitation is a `placeholder` ATTRIBUTE, not content. As content it had to be
   # deleted before writing, so callers switched it off with `text = ""` -- which amounts to having
@@ -474,12 +483,21 @@ textbox <- function(rows = 10, cols = 100,
   # WARNING: `currentColor` and not a hex. The box has to be visible on a light page AND on a dark
   # one, and the one colour that is right in both is the colour of the text around it.
   ph <- if (length(placeholder) == 1L && !is.na(placeholder)) as.character(placeholder) else ""
+  # DESIGN: an invitation the author wrote is marked, so webex.js does not replace it with the
+  #   page's own when the box gates a button.
+  ph_auteur <- !missing(placeholder) && nzchar(ph)
+  mots <- suppressWarnings(as.integer(mots))
+  if (length(mots) != 1L || is.na(mots) || mots < 0L) stop("`mots` must be a whole number, 0 or more")
 
   attrs <- paste0(
     ' name="', webex_id("text"), '"',
     ' cols="', cols, '"',
     ' rows="', rows, '"',
     if (nzchar(ph)) paste0(' placeholder="', htmltools::htmlEscape(ph, attribute = TRUE), '"'),
+    if (ph_auteur) ' data-webex-ph="1"',
+    # DESIGN: the threshold is DATA, read by webex.js, which counts and gates in the browser: the
+    #   page is a static file and the count changes at each keystroke.
+    if (mots > 0) paste0(' data-mots="', mots, '"'),
     ' style="border: ', border_size, 'px solid ', border_color, ';"'
   )
 

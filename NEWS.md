@@ -1,5 +1,27 @@
 # webexercises (development version)
 
+* **A written answer is never frozen.** "Soumettre" froze every field of its section, a
+  `<textarea>` included, and an all-correct section has no "Réessayer": a rewrite asked for right
+  after a menu could no longer be typed. A textarea carries no verdict, so the freeze now leaves it
+  alone. It is also saved as it is typed; it used to be written down only when another widget of
+  the page changed.
+* **`textbox(mots = n)`**: the box shows how many words it holds, and the `::: correction` written
+  right after it stays shut -- its button greyed under its own name, and the box's invitation
+  saying what opens it, "Rédiger sa réponse pour débloquer la correction possible."
+  (`--webex-gate-placeholder`) -- until the box holds n words. Only the correction that follows the box is
+  held, never one beyond another box or a heading; an opened correction is never shut again. `0`,
+  the default (`getOption("webexercices_textbox_mots", 0)`), writes neither count nor gate.
+  With no correction right after it, a box inside a checked section holds that section's
+  "Soumettre" instead, until the box holds n words -- "choose, then say why": the verdict and the
+  diagnostics of the extracts wait for the reasons. Once submitted, the button is the verdict's
+  again ("Réessayer" stays active). Its invitation is the same `--webex-gate-placeholder`; one the
+  author wrote (`textbox(placeholder = )`, marked `data-webex-ph`) is never replaced.
+* **Extracts to compare.** In a `- [x]` list, a sublist under an option is its diagnostic:
+  `- [ ] « … »` then `  + what is wrong with it`. It sits under its option, hidden until the
+  section is submitted; then every option shows its diagnostic and the best one is framed in the
+  verdict green, chosen or not. The list gets `webex-extraits`; an option without a sublist keeps
+  longmcq()'s markup to the character.
+
 * **A presentation gets the tables to reveal, not the exercises.** In a revealjs document the
   filter puts `webex-projection.css` and `webex-projection.js` on the page instead of `webex.css`
   and `webex.js` (no count, no reset bar on every slide), and warns if the document holds exercise

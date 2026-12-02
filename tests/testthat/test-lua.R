@@ -343,3 +343,35 @@ test_that("under Quarto a blank sits in the block Quarto gives a copy button", {
   expect_match(html, '<div class="webex-check webex-box">', fixed = TRUE)
   expect_no_match(html, 'id="cb1"[^>]*>(?:(?!</pre>).)*webex-solveme', perl = TRUE)
 })
+
+test_that("an option's sublist is its diagnostic, hidden in the label until the section is submitted", {
+  # The extracts to compare (formations_stat, « choisir puis nommer »): each option a quotation,
+  # each with the author's one-sentence judgment under it. The judgment must sit INSIDE its own
+  # option's label -- that is what puts it under the extract it judges -- and an option without a
+  # sublist must keep longmcq()'s markup, which the test above holds to the character.
+  md <- paste0("::: {#exr-x}\n###### t\n\n",
+               "- [ ] « A »\n  + Le sens de lecture est inversé.\n",
+               "- [x] « B »\n  + Les deux pourcentages, **de qui** ils parlent.\n",
+               "- [ ] « C »\n  + 35 % des hommes, 7 % des femmes : 35 divisé par 7 fait 5.\n:::\n")
+  html <- webex_filter(md)
+  expect_match(html, "class='webex-radiogroup webex-extraits'", fixed = TRUE)
+  expect_match(html, "<span>« A »</span><span class='webex-diag'>Le sens de lecture est inversé.</span></label>",
+               fixed = TRUE)
+  expect_match(html, "<span class='webex-diag'>Les deux pourcentages, <strong>de qui</strong> ils parlent.</span>",
+               fixed = TRUE)
+  expect_length(gregexpr("webex-diag", html, fixed = TRUE)[[1]], 3L)
+  # a percentage in a diagnostic -- the common case -- is written as it stands
+  expect_match(html, "35 % des hommes, 7 % des femmes", fixed = TRUE)
+  # the converted list leaves no ticked box and no stray sublist behind
+  expect_no_match(html, "<ul")
+  expect_no_match(html, "☒")
+
+  # several answers: the checkboxes keep their diagnostics too, inside one extracts block
+  two <- webex_filter(paste0("::: encadre\n\n- [x] a\n  + juste\n- [x] b\n  + juste aussi\n- [ ] c\n  + non\n\n:::\n"))
+  expect_match(two, "<div class='webex-extraits'>", fixed = TRUE)
+  expect_length(gregexpr("webex-diag", two, fixed = TRUE)[[1]], 3L)
+
+  # a sublist that is not one sentence per item is not a diagnostic: the list is left alone, warned
+  odd <- webex_filter("::: encadre\n\n- [ ] a\n\n  ```\n  code\n  ```\n- [x] b\n\n:::\n")
+  expect_no_match(odd, "webex-radiogroup")
+})

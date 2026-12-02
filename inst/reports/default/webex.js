@@ -4,6 +4,9 @@
  *   It also REMEMBERS: what the reader typed and which sections they submitted go to localStorage,
  *   and come back on the next visit (see the section "remembering the answers").
  *   And it COPIES a code block with blanks as the reader filled it in (see "copying a code block").
+ *   A written answer is never frozen; with `textbox(mots = n)` it counts its words and keeps the
+ *   correction that follows it shut until it holds n (see "a written answer").
+ *   An option written with a diagnostic sublist shows it after "Soumettre" -- in CSS alone.
  * KEY CONSTRAINTS: four invariants, each stated where it is enforced --
  *   - a widget wears webex-correct OR webex-incorrect, never both (see set_answer_state);
  *   - a question belongs to the NEAREST enclosing .webex-check, and a widget inside a solution is
@@ -153,10 +156,14 @@ function webex_place(section, btn, spn) {
 /* Submitting a section, and taking it back.
  *
  * WARNING: everything the reader answered with is frozen, not only the `<input>`s. An inline
- * `mcq()` is a `<select>`, a written answer is a `<textarea>`, and a clickable cell is a `<span>`
- * with a tab stop of its own -- all three stayed changeable after "Soumettre", so the verdict on
- * screen could stop describing what was on the page. `webex_owned` keeps the freeze to THIS
- * section: a part submitted on its own must not be handed back by its parent's "Réessayer".      */
+ * `mcq()` is a `<select>` and a clickable cell is a `<span>` with a tab stop of its own -- both
+ * stayed changeable after "Soumettre", so the verdict on screen could stop describing what was on
+ * the page. `webex_owned` keeps the freeze to THIS section: a part submitted on its own must not be
+ * handed back by its parent's "Réessayer".
+ * WARNING: a `<textarea>` is NEVER frozen -- not on "Soumettre", not on "Bien joué !". It carries no
+ * verdict for the freeze to protect, and the courses ask for a rewrite right after a menu, in the
+ * same section: frozen, the box refused the very sentence the exercise had just asked for, and an
+ * all-correct section gave no "Réessayer" to get it back (bilan of L3, séance 3).               */
 check_func = function(evt) {
   console.log("webex: check answers");
 
@@ -184,7 +191,7 @@ check_func = function(evt) {
   var label = this.nextSibling.getElementsByTagName("label")[0];
   var all_correct = label.classList;
   var say = webex_owned(section, ".webex-say")[0];
-  var fields = webex_owned(section, "input, select, textarea");
+  var fields = webex_owned(section, "input, select");      /* never a textarea: see above */
   var cells  = webex_owned(section, ".webex-cell");
   var i;
 
@@ -199,6 +206,7 @@ check_func = function(evt) {
     } else {
       this.innerHTML = try_again;
       this.classList.remove("webex-done");
+      this.removeAttribute("disabled");   /* "Réessayer" is never held by a box's gate */
     }
 
     for (i = 0; i < fields.length; i++) fields[i].setAttribute("disabled", true);
@@ -223,6 +231,10 @@ check_func = function(evt) {
    * and an ear was told nothing about */
   if (say) say.textContent = cl.contains("unchecked") ? this.textContent
                                                       : label.textContent + " — " + this.textContent;
+
+  /* reopened: a box that gates this "Soumettre" holds it again if it is short of its words */
+  var boxes = webex_owned(section, "textarea");
+  if (cl.contains("unchecked")) for (i = 0; i < boxes.length; i++) webex_text_update(boxes[i]);
 
   webex_save();      /* submitting is the one state change that never reaches the counter */
   webex_progress_render();
@@ -448,6 +460,106 @@ clickcell_func = function() {
   update_total_correct();
 }
 
+/* === SECTION: a written answer: its word count, and the correction that waits for it ==========
+ *
+ * `textbox(mots = n)` writes `data-mots="n"` on its <textarea>. The box then shows how many words
+ * it holds, and the correction written right after it stays shut until the box holds n words: the
+ * attempt comes before the answer, as everywhere else in these pages.
+ * DESIGN: a LOW threshold, no ceiling, no verdict. The count is a state and never a target to
+ * beat -- nothing in this file marks -- and the threshold asks for an attempt, about a sentence.
+ * No study measures word counters or gates; what is known is that producing beats ticking (Chi and
+ * Wylie 2014), and that a correction read before trying is a worked example, not a correction.
+ * WARNING: only the correction that FOLLOWS the box is gated -- the first `.webex-solution` among
+ * the next few blocks, and only if no other box, heading or checked part comes first. A correction
+ * further down belongs to another question, and locking it would hold an unrelated answer hostage.
+ * And only one whose button the reader can press: a `::: solution` inside a checked section opens
+ * on "Soumettre", which is its own gate.
+ * DESIGN: a box with nothing to gate after it, inside a checked section, gates THAT section's
+ * "Soumettre" instead -- "choose, then say why": the verdict, the solution and the diagnostics of
+ * the extracts all wait for the few words. Only while the section is open: once submitted, its
+ * button belongs to the verdict ("Réessayer", or "Bien joué !" switched off), and the gate lets go.
+ * An invitation the author wrote (`textbox(placeholder = )`, which marks it `data-webex-ph`) is
+ * never replaced by the page's. */
+function webex_words(s) {
+  var t = String(s || "").trim();
+  return t === "" ? 0 : t.split(/\s+/).length;
+}
+
+function webex_label(name, values) {
+  var css = window.getComputedStyle(document.documentElement);
+  var s = css.getPropertyValue(name).replace(/"/g, "");
+  for (var k in values) s = s.split("{" + k + "}").join(values[k]);
+  return s;
+}
+
+function webex_gate_target(ta) {
+  var n = ta.closest("form") || ta, s, k;
+  for (s = n.nextElementSibling, k = 0; s && k < 4; s = s.nextElementSibling, k++) {
+    if (s.classList.contains("webex-solution")) {
+      var pressable = s.classList.contains("webex-unlocked") || s.closest(".webex-check") === null;
+      return pressable ? s : null;
+    }
+    if (s.tagName === "TEXTAREA" || /^H[1-6]$/.test(s.tagName)) return null;
+    if (s.classList.contains("webex-check") || s.querySelector("textarea, .webex-solution")) return null;
+  }
+  return null;
+}
+
+/* The counter, and the gate. An OPEN correction is never shut again: a reader who opened it and
+ * then rewrote their sentence must still be able to read it, and to fold it. */
+function webex_text_update(ta) {
+  var w = ta.webex_text;
+  if (!w) return;
+  var n = webex_words(ta.value);
+  w.counter.textContent = webex_label(n <= 1 ? "--webex-word" : "--webex-words", { n: n });
+  if (!w.btn) return;
+  if (w.sec) {                       /* the box gates its section's "Soumettre" */
+    if (!w.sec.classList.contains("unchecked")) return;
+    if (n < w.need) w.btn.setAttribute("disabled", true); else w.btn.removeAttribute("disabled");
+    return;
+  }
+  if (n < w.need && !w.sol.classList.contains("open")) {
+    w.btn.setAttribute("disabled", true);
+    w.sol.classList.add("webex-waiting");
+  } else {
+    w.btn.removeAttribute("disabled");
+    w.sol.classList.remove("webex-waiting");
+  }
+}
+
+/* Every box is SAVED as it is typed into -- before this, a box was written down only when some
+ * other widget of the page changed, so a sentence typed last was lost on closing the page. */
+function webex_textboxes() {
+  var texts = document.getElementsByTagName("textarea");
+  for (var i = 0; i < texts.length; i++) (function (ta) {
+    /* `input` for typing; `change` and `keyup` too, the events a pasted or scripted value sends */
+    ta.oninput = ta.onchange = ta.onkeyup = function () { webex_text_update(ta); webex_save(); };
+    var need = parseInt((ta.dataset && ta.dataset.mots) || "0", 10);
+    if (!(need > 0)) return;
+    var counter = document.createElement("span");
+    counter.className = "webex-mots";
+    counter.setAttribute("aria-live", "polite");
+    ta.parentElement.insertBefore(counter, ta.nextSibling);
+    var sol = webex_gate_target(ta), sec = null;
+    var btn = sol ? sol.querySelector("button") : null;
+    if (!sol) {
+      var own = ta.closest(".webex-check");
+      if (own && webex_owned(own, "textarea").indexOf(ta) !== -1) {
+        btn = webex_owned(own, ".webex-check-button")[0] || null;
+        if (btn) sec = own;
+      }
+    }
+    /* DESIGN: the button keeps its own name, greyed; the box's invitation says what unlocks it.
+     * Only when something actually waits -- a box with a count and nothing to gate keeps the
+     * page's invitation -- and never over the author's own. */
+    var ph = !btn || ta.hasAttribute("data-webex-ph") ? "" :
+      webex_label("--webex-gate-placeholder", {}).trim();
+    if (ph) ta.setAttribute("placeholder", ph);
+    ta.webex_text = { need: need, counter: counter, sol: sol, btn: btn, sec: sec };
+    webex_text_update(ta);
+  })(texts[i]);
+}
+
 /* === SECTION: remembering the answers ==============================================
  *
  * The page keeps what the reader typed, and which sections they submitted, in localStorage.
@@ -588,7 +700,7 @@ function webex_widgets() {
   for (i = 0; i < texts.length; i++) (function (el) {
     add(el, "text", "",
         function () { return el.value === "" ? null : el.value; },
-        function (v) { el.value = v; });
+        function (v) { el.value = v; webex_text_update(el); });
   })(texts[i]);
 
   return out;
@@ -666,7 +778,6 @@ function webex_clear() {
 
   els = document.querySelectorAll(".webex-solveme, textarea");
   for (i = 0; i < els.length; i++) els[i].value = "";
-
   els = document.querySelectorAll(".webex-radiogroup input, .webex-checkbox input");
   for (i = 0; i < els.length; i++) els[i].checked = false;
 
@@ -689,6 +800,10 @@ function webex_clear() {
     btn.removeAttribute("disabled");
     if (!secs[i].classList.contains("unchecked")) check_func.call(btn);
   }
+
+  /* back to "0 mot", gate shut -- AFTER the sections reopen, which switched every button on */
+  els = document.getElementsByTagName("textarea");
+  for (i = 0; i < els.length; i++) webex_text_update(els[i]);
 
   update_total_correct();
 }
@@ -1090,6 +1205,9 @@ window.addEventListener("load", function() {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this.click(); }
     };
   }
+
+  /* written answers: the counter and the gate exist BEFORE the restore, which refills them */
+  webex_textboxes();
 
   /* Everything is wired: collect the widgets once, put back what was answered and what was
    * submitted, and only then allow saving. */

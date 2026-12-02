@@ -111,26 +111,60 @@ local function option_text(inlines)
   return (pandoc.write(pandoc.Pandoc({ pandoc.Plain(inlines) }), "html"):gsub("%s+$", ""))
 end
 
--- nil unless EVERY item is one paragraph opening on a checkbox glyph
+-- The DIAGNOSTIC of an option: a sublist written under it, one item per sentence the author has to
+-- say about that option (`  + 35 % des hommes en écoutent : ce n'est pas la part des hommes…`).
+-- nil when the second block is not such a list, which leaves the whole task list unconverted.
+local function read_diagnostic(bl)
+  if bl.t ~= "BulletList" then return nil end
+  local out = {}
+  for _, item in ipairs(bl.content) do
+    if #item ~= 1 or (item[1].t ~= "Plain" and item[1].t ~= "Para") then return nil end
+    out[#out + 1] = option_text(item[1].content)
+  end
+  return out
+end
+
+-- nil unless EVERY item is one paragraph opening on a checkbox glyph, optionally followed by the
+-- sublist of its diagnostic
 local function read_task_list(bl)
   if bl.t ~= "BulletList" then return nil end
   local opts, answers = {}, 0
   for _, item in ipairs(bl.content) do
-    if #item ~= 1 then return nil end
+    if #item ~= 1 and #item ~= 2 then return nil end
     local blk = item[1]
     if blk.t ~= "Plain" and blk.t ~= "Para" then return nil end
     local ins = blk.content
     if ins[1] == nil or ins[1].t ~= "Str" then return nil end
     local mark = ins[1].text
     if mark ~= CHECKED and mark ~= UNCHECKED then return nil end
+    local diag = nil
+    if #item == 2 then
+      diag = read_diagnostic(item[2])
+      if not diag then return nil end
+    end
     local rest = pandoc.List({})
     for i = 2, #ins do rest:insert(ins[i]) end
     while rest[1] and rest[1].t == "Space" do rest:remove(1) end
     if mark == CHECKED then answers = answers + 1 end
-    opts[#opts + 1] = { text = option_text(rest), answer = (mark == CHECKED) }
+    opts[#opts + 1] = { text = option_text(rest), answer = (mark == CHECKED), diag = diag }
   end
   if #opts == 0 then return nil end
   return opts, answers
+end
+
+-- DESIGN: the diagnostic goes INSIDE the option's <label>, after its text, so it sits under the
+-- very extract it judges and travels with it. It is in the page from the start and hidden by CSS
+-- until the section is submitted (`--webex-open-hide`, webex.css): the same gate as a folded
+-- solution, and the same reason -- a judgment read before choosing is a worked example, not a
+-- question. An option without a sublist keeps longmcq()'s markup to the character.
+local function with_diagnostic(label_html, diag)
+  if not diag then return label_html end
+  local spans = {}
+  for _, d in ipairs(diag) do spans[#spans + 1] = "<span class='webex-diag'>" .. d .. "</span>" end
+  -- WARNING: plain concatenation, not gsub(): a diagnostic says "35 %", and `%` in a gsub
+  -- REPLACEMENT is an escape -- the render stopped on the first percentage written in one.
+  local at = label_html:find("</label>", 1, true)
+  return label_html:sub(1, at - 1) .. table.concat(spans) .. label_html:sub(at)
 end
 
 local function qcm(bl, exr)
@@ -141,21 +175,30 @@ local function qcm(bl, exr)
     return nil
   end
 
+  -- A list whose options carry diagnostics is a set of EXTRACTS to compare: the class lets the
+  -- stylesheet lay the options out as quotations and frame the best one once submitted.
+  local extraits = false
+  for _, o in ipairs(opts) do if o.diag then extraits = true end end
+
   local out = {}
   if answers == 1 then
     local qname = widget_id("radio", exr)
     for _, o in ipairs(opts) do
-      out[#out + 1] = RADIO:format(qname, o.answer and "answer" or "", o.text)
+      out[#out + 1] = with_diagnostic(RADIO:format(qname, o.answer and "answer" or "", o.text), o.diag)
     end
+    local cls = extraits and "webex-radiogroup webex-extraits" or "webex-radiogroup"
     return pandoc.RawBlock("html",
-      "<div class='webex-radiogroup' id='" .. qname .. "'>" .. table.concat(out) .. "</div>\n")
+      "<div class='" .. cls .. "' id='" .. qname .. "'>" .. table.concat(out) .. "</div>\n")
   end
 
   for _, o in ipairs(opts) do
     local cname = widget_id("check", exr)
-    out[#out + 1] = CHECK:format(cname, cname, o.answer and "answer" or "", o.text)
+    out[#out + 1] = with_diagnostic(
+      CHECK:format(cname, cname, o.answer and "answer" or "", o.text), o.diag)
   end
-  return pandoc.RawBlock("html", table.concat(out))
+  local html = table.concat(out)
+  if extraits then html = "<div class='webex-extraits'>" .. html .. "</div>\n" end
+  return pandoc.RawBlock("html", html)
 end
 
 -- === SECTION: the code block with blanks ============================================

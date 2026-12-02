@@ -33,6 +33,12 @@
   --webex-progress-section: "Exercises, section {n}: ";
   --webex-progress-bonus: "Bonus exercises: ";
   --webex-cells:          " cells to find";
+
+  /* a written answer (textbox(mots = n)): its counter, and the invitation of a box whose
+     correction waits for it */
+  --webex-word:  "{n} word";
+  --webex-words: "{n} words";
+  --webex-gate-placeholder: "Write your answer to unlock the suggested correction.";
 }
 
 
@@ -107,11 +113,13 @@
   --webex-open-cell-fill: rgba(127, 127, 127, 0.12);
   --webex-open-ring:      0 0 0 1px var(--highlight, #467AAC);
   --webex-open-hide:      none;                         /* the answer is not shown yet */
+  --webex-open-best:      transparent;                  /* nor which extract is the best */
 }
 .webex-check:not(.unchecked) {
   --webex-open-style: initial; --webex-open-ink:  initial; --webex-open-fill: initial;
   --webex-open-glyph: initial; --webex-open-btn:  initial; --webex-open-cell: initial;
   --webex-open-cell-fill: initial; --webex-open-ring: initial; --webex-open-hide: initial;
+  --webex-open-best: initial;
   --webex-frozen: none;                                 /* and the choice can no longer change */
 }
 /* ============================================================================================== */
@@ -419,6 +427,63 @@ textarea[name^="text_"] {
 }
 form > textarea[name^="text_"] + br { display: none; }
 
+/* -- a written answer that counts its words (textbox(mots = n)) -----------------------------------
+ * The count is quiet on purpose: small, the page's own ink, at the right under the box. It is a
+ * state, not a target -- no colour of the verdict palette, nothing that turns green at n words.
+ * A correction that waits keeps its button, greyed under its own name; it is not hidden, because
+ * a button that appears only after n words would tell nobody that there is something to earn.
+ * WHY it waits is said once, in the box's own invitation (--webex-gate-placeholder), not on the
+ * button: "— after 20 words" on every button read as a quota to fill.                           */
+.webex-mots {
+  display:    block;
+  text-align: right;
+  font-size:  0.85em;
+  opacity:    0.75;
+  margin-block: -0.2em 0.3em;
+}
+.webex-solution.webex-waiting > button:first-child:disabled {
+  opacity: 0.6;
+  cursor:  not-allowed;
+}
+/* a "Soumettre" a box holds (webex.js, webex_textboxes) greys the same way, under its own name.
+ * WARNING: `:not(.webex-done)` -- "Bien joué !" is disabled too, and keeps its verdict green. */
+.webex-check-button:disabled:not(.webex-done) {
+  opacity: 0.6;
+  cursor:  not-allowed;
+}
+
+/* -- EXTRACTS to compare: a `- [x]` list whose options carry a diagnostic sublist ---------------
+ * Each option is a quotation, so it is laid out as one -- a little air between them -- and its
+ * diagnostic sits under it, hidden until the section is submitted, through the very variable that
+ * hides a folded solution (`--webex-open-hide`). Once submitted, the best extract is framed in the
+ * verdict green whether or not it was the one chosen (`--webex-open-best`): the reader who chose
+ * another sees at once which one, and reads why under each.
+ * ⚠ `:has()` picks the best option by its `value="answer"`, which the radio already carries; no
+ *   class of the filter's names it, so nothing more of the answer is in the page than before.
+ * WARNING: `:not(.webex-correct)` is load-bearing. Without it this rule, more specific than the
+ *   verdict rules, repainted the CHOSEN right option before "Soumettre" -- transparent where every
+ *   other chosen option is dotted grey: the answer, given away by a border.                      */
+.webex-extraits label {
+  margin-block: 0.55em;
+  padding-block: 0.25em;
+}
+.webex-diag {
+  display:      var(--webex-open-hide, block);
+  text-indent:  0;
+  margin:       0.35em 0 0.15em 0;
+  padding-left: 0.6em;
+  border-left:  3px solid var(--highlight, #467AAC);
+  font-size:    0.92em;
+  font-style:   italic;
+}
+/* the verdict glyph belongs to the option's text, not to every span of its label */
+.webex-radiogroup .webex-diag::before,
+.webex-checkbox .webex-diag::before { content: none; display: none; }
+.webex-extraits label:not(.webex-correct):has(input[value="answer"]) {
+  border-style: solid;
+  border-color: var(--webex-open-best, var(--correct));
+}
+
 /* An inline `mcq()` is a bare <select>: without this it keeps the browser's own typeface and ink,
  * which on a dark page is the one widget the reader cannot read. */
 .webex-select                { font: inherit; color: inherit; padding: 0 0.15em; }
@@ -642,6 +707,10 @@ form > textarea[name^="text_"] + br { display: none; }
   --webex-progress-section: "Exercices section {n} : ";
   --webex-progress-bonus: "Exercices bonus : ";
   --webex-cells:          " cases à trouver";
+
+  --webex-word:  "{n} mot";
+  --webex-words: "{n} mots";
+  --webex-gate-placeholder: "Rédiger sa réponse pour débloquer la correction possible.";
 }
 .webex-check-button { min-width: 14em; }
 

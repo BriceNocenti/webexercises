@@ -10,7 +10,8 @@ textbox(
   border_size = 2,
   border_color = "currentColor",
   text = "",
-  placeholder = getOption("webexercices_textbox_text")
+  placeholder = getOption("webexercices_textbox_text"),
+  mots = getOption("webexercices_textbox_mots", 0)
 )
 }
 \arguments{
@@ -27,6 +28,11 @@ surrounding text, so the box stays visible on a light page and on a dark one.}
 
 \item{placeholder}{Greyed invitation shown while the box is empty, and gone at the first
 keystroke. Defaults to `getOption("webexercices_textbox_text")`; `""` for none.}
+
+\item{mots}{Number of words the reader has to write before the `::: correction` that follows
+the box can be opened. The box then shows a word count under it. `0` (the default, from
+`getOption("webexercices_textbox_mots", 0)`) writes neither the count nor the gate. A low
+threshold, about a sentence: it asks for an attempt, it is not a length to reach.}
 }
 \value{
 Html text.

@@ -68,6 +68,11 @@ class El {
     const k = this.parentElement.kids;
     return k[k.indexOf(this) + 1] || null;
   }
+  get nextElementSibling() {
+    let n = this.nextSibling;
+    while (n && n.nodeType !== 1) n = n.parentElement.kids[n.parentElement.kids.indexOf(n) + 1] || null;
+    return n;
+  }
   descendants() { const o = []; for (const k of this.kids) { o.push(k, ...k.descendants()); } return o; }
   matches(sel) { return sel.split(",").some(s => simple(this, s)); }
   closest(sel) { let n = this; while (n) { if (n.matches(sel)) return n; n = n.parentElement; } return null; }
@@ -91,6 +96,7 @@ class El {
   contains(el) { return el === this || this.descendants().indexOf(el) !== -1; }
   setAttribute(k, v) { this.attrs[k] = String(v); }
   removeAttribute(k) { delete this.attrs[k]; }
+  hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k); }
   insertAdjacentHTML() {}
   appendChild(c) { this.add(c); }
   insertBefore(node, ref) {
@@ -326,7 +332,9 @@ const LABELS = { "--show_answers": '"Soumettre"', "--try_again": '"Réessayer"',
                  "--webex-reset-confirm": '"⚠︎ Confirmer"',
                  "--webex-reset-done": '"✓ Réponses effacées"',
                  "--webex-progress": '"Exercices terminés :"',
-                 "--webex-progress-bonus": '"Exercices bonus :"' };
+                 "--webex-progress-bonus": '"Exercices bonus :"',
+                 "--webex-word": '"{n} mot"', "--webex-words": '"{n} mots"',
+                 "--webex-gate-placeholder": '"Rédiger sa réponse pour débloquer la correction possible."' };
 global.window.getComputedStyle = () => ({ getPropertyValue: n => LABELS[n] || "" });
 
 const gi = field([1], {tol: 0.1});
@@ -341,7 +349,7 @@ check_func.call(gsec.btn);
 const gele = el => (el.attrs.disabled ? "gelé" : "libre");
 check("le champ est gelé",        gele(gi), "gelé");
 check("le menu déroulant aussi",  gele(gs), "gelé");
-check("la zone de texte aussi",   gele(gt), "gelé");
+check("la zone de texte, jamais",  gele(gt), "libre");
 check("la case sort du clavier",  gc.attrs.tabindex, "-1");
 // et elle n'accepte plus de clic, ce que `pointer-events: none` ne dit qu'à la souris
 gc.classList.remove("webex-correct");
@@ -809,6 +817,92 @@ check_func.call(sp.btn);
 check("... et gelé à la soumission",     gele(tp), "gelé");
 check_func.call(sp.btn);
 check("... rendu par « Réessayer »",     gele(tp), "libre");
+
+// --- la zone de texte : jamais gelée, son compteur, et la correction qui l'attend ---------------
+// Le bilan de la séance 3 de L3 : après « Bien joué ! », la classe ne pouvait plus écrire la
+// réécriture demandée juste après le menu, et une section toute juste n'a pas de « Réessayer ».
+const tm = new El("select", "webex-select");
+const tt = new El("textarea");
+const ts = page(new El("body").add(section("exr-reecrire", tm, tt))).kids[0];
+tm.value = "answer"; select_func.call(tm);
+check_func.call(ts.btn);
+check("après « Bien joué ! » le menu est gelé", gele(tm), "gelé");
+check("... la zone de texte reste libre",       gele(tt), "libre");
+
+// textbox(mots = 10) : un compteur, et la correction qui suit fermée sous le seuil
+const wt  = new El("textarea", "", { dataset: { mots: "10" } });
+const wf  = new El("form").add(wt);
+const wb  = new El("button", "", { textContent: "Une correction possible" });
+const wc  = new El("div", "webex-solution webex-unlocked").add(wb);
+const wbox = new El("div", "", { id: "exr-mots" }).add(new El("p"), wf, new El("p"), wc);
+page(new El("body").add(wbox));
+webex_textboxes();
+const compte = () => wf.kids.find(k => k.classList.contains("webex-mots")).textContent;
+check("le compteur part de zéro",           compte(), "0 mot");
+check("la correction attend",               wb.attrs.disabled ? "fermée" : "ouvrable", "fermée");
+check("... sous son propre nom, grisée",     wb.textContent, "Une correction possible");
+check("l'invitation dit ce qui l'ouvre",    wt.attrs.placeholder, "Rédiger sa réponse pour débloquer la correction possible.");
+wt.value = "35 % des hommes"; wt.oninput();
+check("quatre mots comptés",                compte(), "4 mots");
+check("toujours fermée sous le seuil",      wb.attrs.disabled ? "fermée" : "ouvrable", "fermée");
+wt.value = "35 % des hommes contre 7 % des femmes écoutent du sport"; wt.oninput();
+check("au seuil, elle s'ouvre",             wb.attrs.disabled ? "fermée" : "ouvrable", "ouvrable");
+check("... sous son propre nom",            wb.textContent, "Une correction possible");
+wc.classList.add("open");
+wt.value = ""; wt.oninput();
+check("ouverte, elle ne se referme pas",    wb.attrs.disabled ? "fermée" : "ouvrable", "ouvrable");
+
+// la correction d'une autre question n'est pas retenue en otage : un titre passe avant elle
+const xt2 = new El("textarea", "", { dataset: { mots: "10" } });
+const xb2 = new El("button", "", { textContent: "Une correction possible" });
+page(new El("body").add(new El("div", "", { id: "exr-loin" }).add(
+  new El("form").add(xt2), new El("h6"), new El("div", "webex-solution webex-unlocked").add(xb2))));
+webex_textboxes();
+check("une correction au-delà d'un titre reste libre", xb2.attrs.disabled ? "fermée" : "ouvrable", "ouvrable");
+check("... et la zone garde son invitation",   xt2.attrs.placeholder === undefined ? "inchangée" : "changée", "inchangée");
+
+// choisir puis dire pourquoi : sans correction derrière elle, la zone retient « Soumettre »
+const pqm = new El("select", "webex-select");
+const pqt = new El("textarea", "", { dataset: { mots: "5" } });
+const pqs = section("exr-pourquoi", pqm, new El("form").add(pqt));
+page(new El("body").add(pqs));
+webex_textboxes();
+const soumis = () => pqs.btn.attrs.disabled ? "fermé" : "actif";
+check("« Soumettre » attend les mots",      soumis(), "fermé");
+check("... et l'invitation le dit",         pqt.attrs.placeholder, "Rédiger sa réponse pour débloquer la correction possible.");
+pqt.value = "il dit le résultat"; pqt.oninput();
+check("quatre mots : toujours fermé",       soumis(), "fermé");
+pqt.value = "il dit le résultat d'abord"; pqt.oninput();
+check("cinq mots : « Soumettre » s'active", soumis(), "actif");
+pqm.value = "faux"; select_func.call(pqm);
+check_func.call(pqs.btn);
+check("soumis faux : « Réessayer » actif",  soumis(), "actif");
+pqt.value = ""; pqt.oninput();
+check("... même la zone vidée",             soumis(), "actif");
+check_func.call(pqs.btn);
+check("rouverte et vide, il attend",        soumis(), "fermé");
+pqt.value = "il dit le résultat d'abord"; pqt.oninput();
+webex_clear();
+check("tout effacer : il attend de nouveau", soumis(), "fermé");
+
+// une invitation écrite par l'auteur n'est pas remplacée
+const zt = new El("textarea", "", { dataset: { mots: "5" },
+                                    attrs: { placeholder: "Pourquoi cet extrait ?", "data-webex-ph": "1" } });
+const zs = section("exr-invitation", new El("select", "webex-select"), new El("form").add(zt));
+page(new El("body").add(zs));
+webex_textboxes();
+check("l'invitation de l'auteur reste",     zt.attrs.placeholder, "Pourquoi cet extrait ?");
+check("... et le verrou tient",             zs.btn.attrs.disabled ? "fermé" : "actif", "fermé");
+
+// sans `mots`, ni compteur ni attente
+const nt = new El("textarea");
+const nf = new El("form").add(nt);
+const nb = new El("button", "", { textContent: "Une correction possible" });
+page(new El("body").add(new El("div", "", { id: "exr-sans" }).add(
+  nf, new El("div", "webex-solution webex-unlocked").add(nb))));
+webex_textboxes();
+check("sans seuil, aucun compteur",  nf.kids.some(k => k.classList.contains("webex-mots")) ? "oui" : "non", "non");
+check("... et la correction libre",  nb.attrs.disabled ? "fermée" : "ouvrable", "ouvrable");
 
 let bad = 0;
 for (const [ok, lab, got, want] of R) {
