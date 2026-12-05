@@ -100,6 +100,25 @@ update_total_correct = function() {
     }
   }
 
+  /* A factorial plane says how many points are chosen, under it (webex.css, .webex-plan): every
+   * click, restore and reset ends here, so the count cannot lag behind the rings. */
+  var plans = document.getElementsByClassName("webex-plan");
+  for (var q = 0; q < plans.length; q++) {
+    var pts = plans[q].getElementsByClassName("webex-cell"), nb = 0;
+    for (var r = 0; r < pts.length; r++)
+      if (pts[r].classList.contains("webex-correct") ||
+          pts[r].classList.contains("webex-incorrect")) nb++;
+    plans[q].dataset.choisis = nb;
+    /* "1" the count is reached, "2" it is passed: the pill turns gold, or red */
+    plans[q].dataset.complet = nb === Number(plans[q].dataset.cells) ? "1" :
+      nb > Number(plans[q].dataset.cells) ? "2" : "0";
+    var rel = plans[q].getElementsByClassName("tx-relais");
+    for (var w = 0; w < rel.length; w++) if (rel[w]._cible) {
+      rel[w].classList.toggle("tx-ok",   rel[w]._cible.classList.contains("webex-correct"));
+      rel[w].classList.toggle("tx-faux", rel[w]._cible.classList.contains("webex-incorrect"));
+    }
+  }
+
   /* Every verdict handler ends here, so this one line is the whole of the saving: a widget type
    * added to `total` above is remembered too, with nothing else to touch. It is inert until the
    * restore has run (webex_ready), or the setup pass would store a page full of blanks. */
@@ -458,6 +477,74 @@ clickcell_func = function() {
   }
 
   update_total_correct();
+}
+
+/* === SECTION: a factorial plane (click_plan() in formations_stat) ===============================
+ * Two things R cannot do, because they need the page laid out.
+ *   - A level drawn as a LABEL ONLY (an MCA, the classes of a clustering) is its own target: R
+ *     wraps its <text> in a <g class="webex-cell tx-etiquette">, and the rounded box around it is
+ *     measured here, on the text as the browser draws it, and put behind it.
+ *   - A RELAY (`.tx-relais`: the label of a point, the arrow of a PCA variable) chooses the point it
+ *     names: a click on it is a click on its cell, and the target and its relays light up
+ *     together. Its state is MIRRORED by update_total_correct() as `tx-ok` / `tx-faux`, never as
+ *     webex-correct -- a relay is not a question, and the section's score counts that class.
+ * WARNING: a relay works through the handler, never through `cell.click()`: an SVG element has no
+ *   click() method. */
+function webex_plans() {
+  var NS = "http://www.w3.org/2000/svg", i, q;
+  var boites = document.querySelectorAll(".webex-plan g.tx-etiquette");
+  for (i = 0; i < boites.length; i++) {
+    /* ggrepel drew the frame itself (click_plan() turns the label layer into framed labels, so the
+     * frames are placed, not guessed): only a label without one gets a measured box */
+    if (boites[i].getElementsByClassName("tx-boite").length) continue;
+    var t = boites[i].querySelector("text");
+    if (!t || !t.getBBox) continue;
+    /* a little air on the sides, almost none above and below: two boxes may nearly touch */
+    var b = t.getBBox(), r = document.createElementNS(NS, "rect"), px = 2.5, py = 1;
+    r.setAttribute("class", "tx-boite");
+    r.setAttribute("x", b.x - px);
+    r.setAttribute("y", b.y - py);
+    r.setAttribute("width", b.width + 2 * px);
+    r.setAttribute("height", b.height + 2 * py);
+    r.setAttribute("rx", 4);
+    boites[i].insertBefore(r, boites[i].firstChild);
+  }
+  /* A target and its relays are ONE thing: hovering any of them lights all of them, and a click on
+   * a relay is a click on the target. Moving straight from one to another fires the leave and the
+   * enter in the same task, so the group never flickers. */
+  var plans = document.getElementsByClassName("webex-plan");
+  for (q = 0; q < plans.length; q++) {
+    var groupes = {}, cells = plans[q].getElementsByClassName("webex-cell");
+    for (i = 0; i < cells.length; i++)
+      groupes[cells[i].getAttribute("data-id")] = { cell: cells[i], tous: [cells[i]] };
+    var relais = plans[q].querySelectorAll(".tx-relais");
+    for (i = 0; i < relais.length; i++) {
+      var gr = groupes[relais[i].getAttribute("data-cible")];
+      if (!gr) continue;
+      relais[i]._cible = gr.cell;
+      gr.tous.push(relais[i]);
+      (function (cell) {
+        relais[i].addEventListener("click", function () { clickcell_func.call(cell); });
+      })(gr.cell);
+    }
+    for (var k in groupes) (function (gr) {
+      var lit = function (on) {
+        for (var j = 0; j < gr.tous.length; j++) gr.tous[j].classList.toggle("tx-survol", on);
+      };
+      for (var j = 0; j < gr.tous.length; j++) {
+        gr.tous[j].addEventListener("mouseenter", function () { lit(true); });
+        gr.tous[j].addEventListener("mouseleave", function () { lit(false); });
+      }
+      /* the keyboard lights the group as the pointer does: a target reached by Tab pulses with its
+       * relays. `:focus-visible` only -- a mouse click also focuses, and the pointer already lit it. */
+      gr.cell.addEventListener("focus", function () {
+        var clavier = true;
+        try { clavier = gr.cell.matches(":focus-visible"); } catch (e) {}
+        if (clavier) lit(true);
+      });
+      gr.cell.addEventListener("blur", function () { lit(false); });
+    })(groupes[k]);
+  }
 }
 
 /* === SECTION: a written answer: its word count, and the correction that waits for it ==========
@@ -1201,10 +1288,15 @@ window.addEventListener("load", function() {
     /* a span is not a control: the role, the tab stop and the two keys have to be given to it */
     clickcells[i].setAttribute("role", "button");
     clickcells[i].setAttribute("tabindex", "0");
+    /* WARNING: the handler itself, never `this.click()` -- a point of a factorial plane is an SVG
+     * element, and SVG elements have no click() method: Enter and Space did nothing on them. */
     clickcells[i].onkeydown = function(e) {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this.click(); }
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); clickcell_func.call(this); }
     };
   }
+
+  /* a factorial plane: the boxes around its label targets, and its relays */
+  webex_plans();
 
   /* written answers: the counter and the gate exist BEFORE the restore, which refills them */
   webex_textboxes();

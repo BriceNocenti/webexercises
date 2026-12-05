@@ -635,6 +635,27 @@ check("les deux cases reviennent",  cn1.classList.list() + "|" + cn2.classList.l
                                     cn3.classList.list(),
                                     "webex-correct|(aucune)|webex-incorrect");
 
+// --- un plan factoriel à cliquer : le compte « n / k choisis » sous le graphique ------------------
+// PANNE GARDÉE : le compte vit dans `data-choisis`, que webex.css écrit sous le plan ; s'il n'est pas
+// recalculé à chaque clic, le plan annonce « 0 / 3 choisis » sous trois anneaux pleins.
+const pc1 = cell(true), pc2 = cell(false), pc3 = cell(true);
+const plan = new El("div", "webex-clickcell webex-plan").add(pc1, pc2, pc3);
+plan.dataset.cells = "2";
+const psec = section("exr-plan", plan);
+page(new El("body").add(psec));
+update_total_correct();
+check("un plan sans choix",         String(plan.dataset.choisis),       "0");
+clickcell_func.call(pc1); clickcell_func.call(pc2);
+check("deux points choisis",        String(plan.dataset.choisis),       "2");
+check("le verdict est celui d'un tableau", label(psec),                 "1 / 2 correct ; 1 incorrect");
+clickcell_func.call(pc2);
+check("un second clic le retire",   String(plan.dataset.choisis),       "1");
+check("le compte n'est pas complet",  plan.dataset.complet,               "0");
+clickcell_func.call(pc3);
+check("deux sur deux : complet",    plan.dataset.complet,               "1");
+clickcell_func.call(pc2);
+check("un de trop : signalé",       plan.dataset.complet,               "2");
+
 // --- le compte des exercices terminés ------------------------------------------------------------
 // PANNE GARDÉE, deux fois. (1) L'unité est l'exercice NUMÉROTÉ : le filtre Lua enveloppe le div qui
 // porte l'identifiant dans une boîte anonyme, donc une boîte compte si elle contient un `exr-`, et

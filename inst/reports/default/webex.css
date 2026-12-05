@@ -33,6 +33,9 @@
   --webex-progress-section: "Exercises, section {n}: ";
   --webex-progress-bonus: "Bonus exercises: ";
   --webex-cells:          " cells to find";
+  --webex-click:          "Click in the table";
+  --webex-click-sep:      ": ";
+  --webex-chosen:         " chosen";
 
   /* a written answer (textbox(mots = n)): its counter, and the invitation of a box whose
      correction waits for it */
@@ -665,13 +668,166 @@ form > textarea[name^="text_"] + br { display: none; }
 /* HOW MANY cells to find, said before the reader starts rather than deduced from "2 / 3 correct"
  * after the fact. Written by the caller as `data-cells`, and only when there are several: a table
  * with one right cell is a question whose cardinal is obvious.                                  */
-.webex-clickcell[data-cells]::before {
-  content:     attr(data-cells) var(--webex-cells);
+/* A clickable table looks like any other table until the mouse passes over it, so it SAYS it is
+ * a question: a line above it, « Cliquer dans le tableau », with the count when there are several,
+ * and, on every cell that can be clicked, a fine dotted frame at rest -- the cells that cannot be
+ * clicked have none, which is what tells the two apart. The frame is an `outline` drawn inside the
+ * 3px border, so it moves nothing; it is a mid grey at low alpha, neutral on the eight tabxplor
+ * tints and on both pages, and it goes once the cell is chosen or its section submitted. */
+.webex-clickcell::before {
+  content:     var(--webex-click);
   display:     block;
   font-style:  italic;
   margin-block: 0 0.4em;
 }
+.webex-clickcell[data-cells]::before {
+  content:     var(--webex-click) var(--webex-click-sep) attr(data-cells) var(--webex-cells);
+}
+.webex-clickcell .webex-cell {
+  outline:        1px dotted rgba(127, 127, 127, 0.75);
+  outline-offset: -2px;
+}
+.webex-clickcell .webex-cell:hover,
+.webex-clickcell .webex-cell.webex-correct,
+.webex-clickcell .webex-cell.webex-incorrect,
+.webex-check:not(.unchecked) .webex-clickcell .webex-cell { outline: none; }
 .webex-cell { pointer-events: var(--webex-frozen, auto); }
+
+/* -- a factorial plane to click (click_plan() in formations_stat) ---------------------------------
+ * A ggplot printed as plain SVG and put IN the page, where each level the question offers carries a
+ * ring of its own, `.tx-cible.webex-cell`: the plane is a clickable table whose cells are points, so
+ * the verdict, the freeze and the memory are the table's. Under it, the count of points chosen, as
+ * a pill -- a control, not a caption of the graph: `data-cells` is written by R, `data-choisis` and
+ * `data-complet` by update_total_correct() in webex.js.
+ * WARNING: the ground stays WHITE in both modes. ggfacto draws its levels in inks chosen for a white
+ * page, as the book's PNG figures are, so the rings are drawn in FIXED colours for white -- the
+ * page's own --highlight, --correct and --incorrect are its mode's, too light on white at night.
+ * States: at rest ONE ring, a coarse blue dash with a faint blue fill (the table's dotted frame is
+ * kept off it); hovered or focused, a solid blue ring; chosen and not yet submitted, a thick GOLD
+ * ring with a gold fill, the same for right and wrong; submitted, solid green for right and
+ * dashed red for wrong, legible without the hue.
+ * DESIGN: the gold is txtheme's prose gold, #e6ae02 (`.resultat`), on trial: on white it measures
+ * 2.0:1, #daa504 2.2:1, #ca9902 2.6:1 but muddy. The change of FORM -- a coarse dash becoming a
+ * thick solid ring with a fill -- carries the state as much as the hue does. */
+.webex-plan {
+  background:    #fff;
+  color:         #222;
+  border-radius: 0.5rem;
+  padding:       0.25rem 0.25rem 0.5rem;
+  margin-block:  0.5rem 1rem;
+  --webex-plan-bleu: #2c5d8f;
+  --webex-plan-or:   #e6ae02;   /* txtheme's prose gold, `.resultat` */
+  --webex-plan-ok:   #2e7d32;
+  --webex-plan-faux: #c62828;
+}
+/* (0,3,1): the table's invitation, `.webex-clickcell[data-cells]::before`, would otherwise win */
+.webex-clickcell.webex-plan[data-cells]::before { content: none; }
+.webex-plan::after {
+  content:       attr(data-choisis) " / " attr(data-cells) var(--webex-chosen);
+  display:       block;
+  width:         max-content;
+  margin:        0.2rem 0.5rem 0 auto;
+  padding:       0.15em 0.75em;
+  border:        1.5px solid var(--webex-plan-bleu);
+  border-radius: 1em;
+  background:    rgba(44, 93, 143, 0.10);
+  color:         var(--webex-plan-bleu);
+  font-weight:   600;
+  font-size:     0.95em;
+}
+.webex-plan[data-complet="1"]::after {
+  border-color: var(--webex-plan-or);
+  background:   rgba(230, 174, 2, 0.18);
+  color:        #6b5000;
+}
+.webex-plan[data-complet="2"]::after {           /* more chosen than asked */
+  border-color: var(--webex-plan-faux);
+  background:   rgba(198, 40, 40, 0.10);
+  color:        var(--webex-plan-faux);
+}
+.webex-plan svg { display: block; width: 100%; height: auto; overflow: visible; }  /* a box at the edge spills into the padding */
+/* WARNING: the SVG asks for Liberation Sans, which ggrepel measured the labels with. Windows has
+ * none and fell back on Times: wider labels, and collisions ggrepel never computed. Arial has the
+ * same metrics as Liberation Sans. */
+.webex-plan svg text { font-family: "Liberation Sans", Arial, Helvetica, sans-serif; }
+/* A target is a RING on a drawn point (an AC level), a BOX around a label drawn alone (an MCA
+ * level, a class), or a PCA variable's ARROW itself: the same states, painted on each. An arrow is
+ * clicked through an invisible thick line laid on it (`.tx-cible.tx-aide`), and the arrow, its
+ * relay, carries the states -- a ring at its tip read as a stray mark. The box is a
+ * <rect class="tx-boite"> that webex.js measures on the text and puts behind it. */
+.webex-plan .tx-cible,
+.webex-plan .tx-etiquette > .tx-boite {
+  outline:          none;          /* the table's dotted frame: a second ring, tangled with this one */
+  fill:             rgba(44, 93, 143, 0.10);
+  stroke:           var(--webex-plan-bleu);
+  stroke-opacity:   0.9;
+  stroke-width:     1.5px;
+  stroke-dasharray: 3.5 2.5;
+  stroke-linecap:   butt;          /* dsvg writes `round`, whose caps close a dash's gaps */
+}
+.webex-plan .tx-cible, .webex-plan .tx-etiquette, .webex-plan .tx-relais {
+  cursor:         pointer;
+  pointer-events: var(--webex-frozen, all);
+}
+.webex-plan .tx-etiquette { outline: none; }
+/* hovered, or focused: the target and its relays together (`tx-survol`, webex.js) */
+.webex-plan .tx-cible.tx-survol, .webex-plan .tx-cible:focus-visible,
+.webex-plan .tx-etiquette.tx-survol > .tx-boite, .webex-plan .tx-etiquette:focus-visible > .tx-boite {
+  stroke-opacity: 1; stroke-width: 2px; stroke-dasharray: none; fill: rgba(44, 93, 143, 0.2);
+}
+.webex-plan .tx-relais-fleche.tx-survol { stroke: var(--webex-plan-bleu); stroke-width: 2.2px; }
+/* hovered, or reached by Tab (webex.js lights the group on `:focus-visible` too), a target and its
+ * relays PULSE together -- the ring, the label's box, a PCA arrow; a text never does, it must stay
+ * legible. A chosen target is shown by its steady gold, and a
+ * submitted section stops every pulse (a pointer resting there at submission would keep its
+ * `tx-survol`, events being frozen). Slow and of low contrast; "reduce motion" slows it to 1.2s,
+ * and does not stop it: a pulse of opacity moves nothing, and stopped, it hid the grouping from
+ * whoever had turned the system's animation effects off. */
+@keyframes webex-pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.3; } }
+.webex-plan .tx-cible.tx-survol,
+.webex-plan .tx-etiquette.tx-survol > .tx-boite,
+.webex-plan .tx-relais-fleche.tx-survol { animation: webex-pulse 0.6s ease-in-out infinite; }
+.webex-check:not(.unchecked) .webex-plan * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .webex-plan * { animation-duration: 1.2s !important; } }
+.webex-plan text.tx-relais.tx-survol    { fill: var(--webex-plan-bleu); }
+/* chosen (gold), then right (green) or wrong (red): after the hover rules, so a chosen target keeps
+ * its colour under the pointer */
+.webex-plan .tx-cible.webex-correct, .webex-plan .tx-cible.webex-incorrect,
+.webex-plan .tx-etiquette.webex-correct > .tx-boite,
+.webex-plan .tx-etiquette.webex-incorrect > .tx-boite {
+  stroke-opacity: 1;
+  stroke-width:   3px;
+  fill:           var(--webex-plan-fill, rgba(127, 127, 127, 0));
+}
+.webex-plan .tx-cible.webex-correct,
+.webex-plan .tx-etiquette.webex-correct > .tx-boite {
+  stroke: var(--webex-plan-open, var(--webex-plan-ok)); stroke-dasharray: none;
+}
+.webex-plan .tx-cible.webex-incorrect,
+.webex-plan .tx-etiquette.webex-incorrect > .tx-boite {
+  stroke: var(--webex-plan-open, var(--webex-plan-faux)); stroke-dasharray: var(--webex-plan-dash, 4 3);
+}
+/* WARNING: a label's frame hugs its text (its padding follows the text size, and the courses draw
+ * small text), and an SVG stroke spills half inward: 3px bit into the letters. A chosen FRAME is
+ * 2px; a ring, which has room, keeps 3px. */
+.webex-plan .tx-etiquette.webex-correct > .tx-boite,
+.webex-plan .tx-etiquette.webex-incorrect > .tx-boite { stroke-width: 2px; }
+/* a relay -- the label of a point, a PCA arrow -- takes its target's colour */
+.webex-plan .tx-relais-fleche.tx-ok   { stroke: var(--webex-plan-open, var(--webex-plan-ok)); }
+.webex-plan .tx-relais-fleche.tx-faux { stroke: var(--webex-plan-open, var(--webex-plan-faux)); }
+/* a chosen arrow is the target itself: thicker, as a chosen ring is */
+.webex-plan .tx-relais-fleche.tx-ok, .webex-plan .tx-relais-fleche.tx-faux { stroke-width: 2.6px; }
+.webex-plan text.tx-relais.tx-ok   { fill: var(--webex-plan-open, var(--webex-plan-ok));   font-weight: 700; }
+.webex-plan text.tx-relais.tx-faux { fill: var(--webex-plan-open, var(--webex-plan-faux)); font-weight: 700; }
+/* the frame ggrepel gives a label that is not a target, in a layer turned into framed labels */
+.webex-plan .tx-sans-boite { fill: none; stroke: none; }
+/* the target laid on a PCA arrow: a thick line that is never seen, and never painted as a ring */
+.webex-plan .tx-aide { stroke-opacity: 0 !important; pointer-events: var(--webex-frozen, stroke); }
+.webex-check.unchecked .webex-plan {
+  --webex-plan-open: var(--webex-plan-or);
+  --webex-plan-fill: rgba(230, 174, 2, 0.35);
+  --webex-plan-dash: none;
+}
 
 /* -- the keyboard focus ring ---------------------------------------------------------------------
  * `currentColor` rather than the accent: the ring is then the ink of whatever it sits on, so it
@@ -707,6 +863,9 @@ form > textarea[name^="text_"] + br { display: none; }
   --webex-progress-section: "Exercices section {n} : ";
   --webex-progress-bonus: "Exercices bonus : ";
   --webex-cells:          " cases à trouver";
+  --webex-click:          "Cliquer dans le tableau";
+  --webex-click-sep:      " : ";
+  --webex-chosen:         " choisis";
 
   --webex-word:  "{n} mot";
   --webex-words: "{n} mots";
