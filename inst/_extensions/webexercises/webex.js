@@ -100,10 +100,12 @@ update_total_correct = function() {
     }
   }
 
-  /* A factorial plane says how many points are chosen, under it (webex.css, .webex-plan): every
-   * click, restore and reset ends here, so the count cannot lag behind the rings. */
-  var plans = document.getElementsByClassName("webex-plan");
+  /* A clickable table or factorial plane says how many cells or points are chosen, under it
+   * (webex.css, `.webex-clickcell[data-cells]::after`): every click, restore and reset ends here,
+   * so the count cannot lag behind the rings. */
+  var plans = document.getElementsByClassName("webex-clickcell");
   for (var q = 0; q < plans.length; q++) {
+    if (!plans[q].dataset.cells) continue;
     var pts = plans[q].getElementsByClassName("webex-cell"), nb = 0;
     for (var r = 0; r < pts.length; r++)
       if (pts[r].classList.contains("webex-correct") ||

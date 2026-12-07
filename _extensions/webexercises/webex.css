@@ -32,9 +32,6 @@
   /* in a numbered chapter of a book, the count is that chapter's ({n}: its number) */
   --webex-progress-section: "Exercises, section {n}: ";
   --webex-progress-bonus: "Bonus exercises: ";
-  --webex-cells:          " cells to find";
-  --webex-click:          "Click in the table";
-  --webex-click-sep:      ": ";
   --webex-chosen:         " chosen";
 
   /* a written answer (textbox(mots = n)): its counter, and the invitation of a box whose
@@ -112,9 +109,10 @@
   --webex-open-fill:      var(--webex-field-bg, white);
   --webex-open-glyph:     "";                           /* and carries no tick and no cross */
   --webex-open-btn:       var(--highlight, #467AAC);
-  --webex-open-cell:      var(--highlight, #467AAC);
+  --webex-open-cell:      #e6ae02;                      /* a chosen cell: the plane's gold */
   --webex-open-cell-fill: rgba(127, 127, 127, 0.12);
-  --webex-open-ring:      0 0 0 1px var(--highlight, #467AAC);
+  --webex-open-ring:      0 0 0 1px #e6ae02;
+  --webex-open-cell-style: solid;                       /* chosen right and chosen wrong alike */
   --webex-open-hide:      none;                         /* the answer is not shown yet */
   --webex-open-best:      transparent;                  /* nor which extract is the best */
 }
@@ -122,6 +120,7 @@
   --webex-open-style: initial; --webex-open-ink:  initial; --webex-open-fill: initial;
   --webex-open-glyph: initial; --webex-open-btn:  initial; --webex-open-cell: initial;
   --webex-open-cell-fill: initial; --webex-open-ring: initial; --webex-open-hide: initial;
+  --webex-open-cell-style: initial;
   --webex-open-best: initial;
   --webex-frozen: none;                                 /* and the choice can no longer change */
 }
@@ -643,7 +642,7 @@ form > textarea[name^="text_"] + br { display: none; }
   border:        3px solid transparent;
   border-radius: 0.25em;
 }
-.webex-clickcell .webex-cell:hover { border-color: var(--highlight, #467AAC); }
+.webex-clickcell .webex-cell:hover { border-color: var(--webex-cible); }
 /* solid for right, dotted for wrong: the verdict is legible without relying on hue */
 .webex-clickcell .webex-cell.webex-correct {
   border:           3px solid var(--webex-open-cell, var(--correct));
@@ -652,60 +651,95 @@ form > textarea[name^="text_"] + br { display: none; }
   color:            inherit;
 }
 .webex-clickcell .webex-cell.webex-incorrect {
-  border:           3px var(--webex-open-style, dotted) var(--webex-open-cell, var(--incorrect));
+  border:           3px var(--webex-open-cell-style, dotted) var(--webex-open-cell, var(--incorrect));
   background-color: var(--webex-open-cell-fill, transparent);
   box-shadow:       var(--webex-open-ring, none);
   color:            inherit;
 }
-/* THE CHOSEN CELL, before its section is submitted, wears `--webex-open-cell*` above: an accent
- * border, a ring, and a fill that is a MID GREY at low alpha -- the idiom `.webex-box` already
- * uses -- rather than the accent. Grey darkens a white page and lightens a dark one by the same
- * amount, so it stays neutral towards the eight tabxplor tints the cell's own figure is wearing,
- * which is the thing the question asks the reader to read. Measured on the weakest rung, `.m1` on
- * white: Lc 44.2 becomes 35.4, still above the spot-readable floor.
- * Once ITS OWN section is checked the choice is frozen, as the fields are.                     */
+/* THE CHOSEN CELL, before its section is submitted, wears `--webex-open-cell*` above: a GOLD
+ * border and ring -- the gold of a chosen target on a factorial plane (#e6ae02, txtheme's
+ * `.resultat`), so that the table and the plane, met in the same sessions, say "chosen" alike --
+ * and a fill that is a MID GREY at low alpha, the idiom `.webex-box` already uses, NOT gold: a gold
+ * ground would drown the yellow and orange figures of tabxplor's lower rungs. Grey darkens a white
+ * page and lightens a dark one by the same amount, so it stays neutral towards the eight tints the
+ * cell's own figure is wearing, which is the thing the question asks the reader to read. Measured
+ * on the weakest rung, `.m1` on white: Lc 44.2 becomes 35.4, still above the spot-readable floor.
+ * A chosen WRONG cell is drawn exactly as a chosen right one -- `--webex-open-cell-style`, its own
+ * variable, solid -- since `--webex-open-style` is the fields' dotted rest and would give the
+ * answer away before "Soumettre". Once ITS OWN section is checked the choice is frozen, as the
+ * fields are.                                                                                  */
 
-/* HOW MANY cells to find, said before the reader starts rather than deduced from "2 / 3 correct"
- * after the fact. Written by the caller as `data-cells`, and only when there are several: a table
- * with one right cell is a question whose cardinal is obvious.                                  */
-/* A clickable table looks like any other table until the mouse passes over it, so it SAYS it is
- * a question: a line above it, « Cliquer dans le tableau », with the count when there are several,
- * and, on every cell that can be clicked, a fine dotted frame at rest -- the cells that cannot be
- * clicked have none, which is what tells the two apart. The frame is an `outline` drawn inside the
- * 3px border, so it moves nothing; it is a mid grey at low alpha, neutral on the eight tabxplor
- * tints and on both pages, and it goes once the cell is chosen or its section submitted. */
-.webex-clickcell::before {
-  content:     var(--webex-click);
-  display:     block;
-  font-style:  italic;
-  margin-block: 0 0.4em;
+/* A clickable table looks like any other table until the mouse passes over it, so its cells SAY
+ * they are a question: each wears the AT-REST look of a target on a factorial plane -- a coarse
+ * blue dash and a faint blue ground; hovered, a solid blue border; chosen, gold. The cells that
+ * cannot be clicked have none of it, which is what tells the two apart.
+ * DESIGN: the dash is an `outline` laid INSIDE the 3px transparent border (offset -3px), so it takes
+ * no room and moves nothing when the border takes over. Its blue is txtheme's `--tx-fig-bleu`, which
+ * follows the mode -- not the plane's fixed #2c5d8f, painted for a white ground, and not
+ * `--highlight`, which is GOLD on a dark page and would read as "chosen". Outside txtheme,
+ * `--highlight` stands in. The ground is 8% of that blue -- low enough to leave the tabxplor tints
+ * readable -- and it goes, with the dash, once the section is submitted. A little inline padding
+ * keeps a right-aligned figure off the dash. */
+.webex-clickcell { --webex-cible: var(--tx-fig-bleu, var(--highlight, #467AAC)); }
+
+/* HOW MANY cells to choose: a pill under the table or the plane, at the left edge, just above
+ * "Soumettre" -- « 1 / 3 choisis », gold once the count is reached, red past it. The INSTRUCTION
+ * says how many (« Cliquer les trois… ») -- the pill keeps count, it does not ask. `data-cells` is
+ * written by R, always; `data-choisis` and `data-complet` by update_total_correct() in webex.js,
+ * on every click, restore and reset. A table's pill follows the page's mode; a plane's, on its
+ * white ground, takes the fixed inks of `.webex-plan` below. */
+.webex-clickcell[data-cells]::after {
+  content:       attr(data-choisis) " / " attr(data-cells) var(--webex-chosen);
+  display:       block;
+  width:         max-content;
+  margin:        0.4rem auto 0 0;
+  padding:       0.15em 0.75em;
+  border:        1.5px solid var(--webex-cible);
+  border-radius: 1em;
+  background:    color-mix(in srgb, var(--webex-cible) 10%, transparent);
+  color:         var(--webex-cible);
+  font-weight:   600;
+  font-size:     0.95em;
 }
-.webex-clickcell[data-cells]::before {
-  content:     var(--webex-click) var(--webex-click-sep) attr(data-cells) var(--webex-cells);
+.webex-clickcell[data-complet="1"]::after {
+  border-color: #e6ae02;
+  background:   rgba(230, 174, 2, 0.18);
+  color:        inherit;
+}
+.webex-clickcell[data-complet="2"]::after {      /* more chosen than asked */
+  border-color: var(--incorrect, #c62828);
+  background:   color-mix(in srgb, var(--incorrect, #c62828) 12%, transparent);
+  color:        var(--incorrect, #c62828);
 }
 .webex-clickcell .webex-cell {
-  outline:        1px dotted rgba(127, 127, 127, 0.75);
-  outline-offset: -2px;
+  outline:          2px dashed var(--webex-cible);
+  outline-offset:   -3px;
+  background-color: color-mix(in srgb, var(--webex-cible) 8%, transparent);
+  padding-inline:   0.2em;
+}
+.webex-clickcell .webex-cell:not(.webex-correct):not(.webex-incorrect):hover {
+  background-color: color-mix(in srgb, var(--webex-cible) 15%, transparent);
 }
 .webex-clickcell .webex-cell:hover,
 .webex-clickcell .webex-cell.webex-correct,
 .webex-clickcell .webex-cell.webex-incorrect,
 .webex-check:not(.unchecked) .webex-clickcell .webex-cell { outline: none; }
+.webex-check:not(.unchecked) .webex-clickcell .webex-cell { background-color: transparent; }
 .webex-cell { pointer-events: var(--webex-frozen, auto); }
 
 /* -- a factorial plane to click (click_plan() in formations_stat) ---------------------------------
  * A ggplot printed as plain SVG and put IN the page, where each level the question offers carries a
  * ring of its own, `.tx-cible.webex-cell`: the plane is a clickable table whose cells are points, so
- * the verdict, the freeze and the memory are the table's. Under it, the count of points chosen, as
- * a pill -- a control, not a caption of the graph: `data-cells` is written by R, `data-choisis` and
- * `data-complet` by update_total_correct() in webex.js.
+ * the verdict, the freeze and the memory are the table's, and so is the pill that counts the points
+ * chosen (above) -- a control, not a caption of the graph.
  * WARNING: the ground stays WHITE in both modes. ggfacto draws its levels in inks chosen for a white
  * page, as the book's PNG figures are, so the rings are drawn in FIXED colours for white -- the
  * page's own --highlight, --correct and --incorrect are its mode's, too light on white at night.
- * States: at rest ONE ring, a coarse blue dash with a faint blue fill (the table's dotted frame is
- * kept off it); hovered or focused, a solid blue ring; chosen and not yet submitted, a thick GOLD
- * ring with a gold fill, the same for right and wrong; submitted, solid green for right and
- * dashed red for wrong, legible without the hue.
+ * States -- the table's cells wear the same, in the page's blue: at rest ONE ring, a coarse blue
+ * dash with a faint blue fill (the table's dashed outline is kept off it); hovered or focused, a
+ * solid blue ring; chosen and not yet submitted, a thick GOLD ring with a gold fill (a cell keeps
+ * a grey fill), the same for right and wrong; submitted, solid green for right and dashed red for
+ * wrong, legible without the hue.
  * DESIGN: the gold is txtheme's prose gold, #e6ae02 (`.resultat`), on trial: on white it measures
  * 2.0:1, #daa504 2.2:1, #ca9902 2.6:1 but muddy. The change of FORM -- a coarse dash becoming a
  * thick solid ring with a fill -- carries the state as much as the hue does. */
@@ -720,20 +754,12 @@ form > textarea[name^="text_"] + br { display: none; }
   --webex-plan-ok:   #2e7d32;
   --webex-plan-faux: #c62828;
 }
-/* (0,3,1): the table's invitation, `.webex-clickcell[data-cells]::before`, would otherwise win */
-.webex-clickcell.webex-plan[data-cells]::before { content: none; }
-.webex-plan::after {
-  content:       attr(data-choisis) " / " attr(data-cells) var(--webex-chosen);
-  display:       block;
-  width:         max-content;
-  margin:        0.2rem 0.5rem 0 auto;
-  padding:       0.15em 0.75em;
-  border:        1.5px solid var(--webex-plan-bleu);
-  border-radius: 1em;
+/* (0,2,1), after the table's pill: the plane's own inks, on its white ground */
+.webex-clickcell.webex-plan::after {
+  margin:        0.2rem auto 0 0.25rem;
+  border-color:  var(--webex-plan-bleu);
   background:    rgba(44, 93, 143, 0.10);
   color:         var(--webex-plan-bleu);
-  font-weight:   600;
-  font-size:     0.95em;
 }
 .webex-plan[data-complet="1"]::after {
   border-color: var(--webex-plan-or);
@@ -862,9 +888,6 @@ form > textarea[name^="text_"] + br { display: none; }
   --webex-progress:       "Exercices terminés : ";
   --webex-progress-section: "Exercices section {n} : ";
   --webex-progress-bonus: "Exercices bonus : ";
-  --webex-cells:          " cases à trouver";
-  --webex-click:          "Cliquer dans le tableau";
-  --webex-click-sep:      " : ";
   --webex-chosen:         " choisis";
 
   --webex-word:  "{n} mot";

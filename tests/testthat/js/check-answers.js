@@ -656,6 +656,19 @@ check("deux sur deux : complet",    plan.dataset.complet,               "1");
 clickcell_func.call(pc2);
 check("un de trop : signalé",       plan.dataset.complet,               "2");
 
+// --- un tableau à cliquer : le même compte, sous le tableau -----------------------------------------
+// PANNE GARDÉE : la consigne dit combien de cases choisir, et la pastille tient le compte ; si
+// update_total_correct() ne visait que les plans, un tableau resterait à « / 2 choisis », sans nombre.
+const tc1 = cell(true), tc2 = cell(true), tc3 = cell(false);
+const tableau = new El("div", "webex-clickcell").add(tc1, tc2, tc3);
+tableau.dataset.cells = "2";
+page(new El("body").add(section("exr-tableau-compte", tableau)));
+update_total_correct();
+check("un tableau sans choix",       String(tableau.dataset.choisis),    "0");
+clickcell_func.call(tc1); clickcell_func.call(tc3);
+check("deux cases choisies",         String(tableau.dataset.choisis),    "2");
+check("deux sur deux : complet",     tableau.dataset.complet,            "1");
+
 // --- le compte des exercices terminés ------------------------------------------------------------
 // PANNE GARDÉE, deux fois. (1) L'unité est l'exercice NUMÉROTÉ : le filtre Lua enveloppe le div qui
 // porte l'identifiant dans une boîte anonyme, donc une boîte compte si elle contient un `exr-`, et
