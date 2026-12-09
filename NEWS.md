@@ -1,5 +1,6 @@
 # webexercises (development version)
 
+* **A halo around a verdict on a factorial plane.** Once a section is submitted, a ring, a label's frame or a chosen arrow of a clickable plane (`.webex-plan`) wears a soft halo of its verdict's colour -- two translucent `drop-shadow()`s of its stroke, faded in -- so that green and red stand out on a dense plane without hiding what lies behind. A chosen target, still gold, has none.
 * **A written answer is never frozen.** "Soumettre" froze every field of its section, a
   `<textarea>` included, and an all-correct section has no "Réessayer": a rewrite asked for right
   after a menu could no longer be typed. A textarea carries no verdict, so the freeze now leaves it
