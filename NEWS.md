@@ -1,5 +1,15 @@
 # webexercises (development version)
 
+* **Answer profiles clickable beside an interactive graph.** ggiraph's `girafe.css`, loaded by a page that holds an interactive graph, turns pointer events off on SVG shapes without an `id`; a profile's target has none, so in a book chapter no profile could be hovered or clicked. The targets and relays of a plane are named again at a higher specificity.
+
+* **An answer profile's tooltip, on hover.** A profile's `<title>` (ggfacto's own tooltip as text, one line per line) leaves it on load for `aria-label` and for one tooltip per page, shared by every plane, in ggfacto's style (`.tx-infobulle`: light grey, right-aligned, its first line in bold). It opens 300 ms after the pointer settles -- the browser's own took about a second, and the pointer had often moved on --, switches at once from a point to the next, follows the pointer, keeps off the window's edge, and opens beside a profile reached by Tab. The click still chooses the point (`webex_infobulles()`).
+
+* **A list in a solution keeps its bullets.** The 0.5em inset of a solution's blocks replaced the inset of a list placed directly in it, and the frame cut its bullets and numbers off.
+
+* **A factorial plane written once per page.** A clickable plane may carry only its answers -- `data-copie` (the `data-plan` of the first plane), `data-justes` and `data-meilleurs`, ranks of its cells -- and `webex_plan_copies()` clones the first plane's SVG on load, before anything binds to it, then rewrites its answers. A copy whose first plane is missing says so in the page.
+
+* **Answer profiles to click, and a zone of right answers.** On a factorial plane, an answer profile (`.tx-profil`) is the point itself: blue at rest, its fill pulsing under the pointer, gold once chosen, green or red once submitted; the profiles nobody chose turn grey. A plane with `data-zone` has more right cells than it asks for (near-ties at the end of an axis): the score counts `data-cells`, a right cell chosen beyond it counts as an error, and, answered right, the best of the zone (`data-meilleur`) is ringed in dashed green after "Soumettre".
+
 * **A halo around a verdict on a factorial plane.** Once a section is submitted, a ring, a label's frame or a chosen arrow of a clickable plane (`.webex-plan`) wears a soft halo of its verdict's colour -- two translucent `drop-shadow()`s of its stroke, faded in -- so that green and red stand out on a dense plane without hiding what lies behind. A chosen target, still gold, has none.
 * **A written answer is never frozen.** "Soumettre" froze every field of its section, a
   `<textarea>` included, and an all-correct section has no "Réessayer": a rewrite asked for right

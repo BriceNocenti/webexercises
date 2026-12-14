@@ -72,6 +72,16 @@ update_total_correct = function() {
     for (g = 0; g < groups.length; g++) {
       cells = groups[g].getElementsByClassName("webex-cell");
       n = 0;
+      /* A ZONE (`data-zone`, the answer profiles of click_plan()): more cells are right than are to
+       * be chosen -- any of the near-ties at the end of an axis. The question asks `data-cells` of
+       * them, and a right cell chosen beyond that count is an error, not a second point. */
+      if (groups[g].dataset.zone) {
+        var k = Number(groups[g].dataset.cells), ok = 0;
+        for (var z = 0; z < cells.length; z++) if (cells[z].classList.contains("webex-correct")) ok++;
+        clickcells += k;
+        if (ok > k) { correct -= ok - k; incorrect += ok - k; }
+        continue;
+      }
       for (var m = 0; m < cells.length; m++) if (cells[m].dataset.answer === "1") n++;
       clickcells += n > 0 ? n : 1;
     }
@@ -106,11 +116,17 @@ update_total_correct = function() {
   var plans = document.getElementsByClassName("webex-clickcell");
   for (var q = 0; q < plans.length; q++) {
     if (!plans[q].dataset.cells) continue;
-    var pts = plans[q].getElementsByClassName("webex-cell"), nb = 0;
-    for (var r = 0; r < pts.length; r++)
+    var pts = plans[q].getElementsByClassName("webex-cell"), nb = 0, nbok = 0;
+    for (var r = 0; r < pts.length; r++) {
+      if (pts[r].classList.contains("webex-correct")) nbok++;
       if (pts[r].classList.contains("webex-correct") ||
           pts[r].classList.contains("webex-incorrect")) nb++;
+    }
     plans[q].dataset.choisis = nb;
+    /* a zone answered right: once submitted, webex.css shows the best of the zone beside the
+     * reader's choice (`data-meilleur`) -- shown only then, so that "Réessayer" never copies it */
+    if (plans[q].dataset.zone)
+      plans[q].dataset.juste = nb === nbok && nbok === Number(plans[q].dataset.cells) ? "1" : "0";
     /* "1" the count is reached, "2" it is passed: the pill turns gold, or red */
     plans[q].dataset.complet = nb === Number(plans[q].dataset.cells) ? "1" :
       nb > Number(plans[q].dataset.cells) ? "2" : "0";
@@ -492,6 +508,127 @@ clickcell_func = function() {
  *     webex-correct -- a relay is not a question, and the section's score counts that class.
  * WARNING: a relay works through the handler, never through `cell.click()`: an SVG element has no
  *   click() method. */
+/* A PLAN WRITTEN ONCE (click_plan() in formations_stat). Two exercises that click the same plane
+ * -- same graph, same targets -- differ only by their answers, and a plane of 2 000 answer profiles
+ * weighs half a megabyte. The first one carries the SVG (`data-plan`); a copy carries only
+ * `data-copie` (the first one's name), the ranks of its right cells (`data-justes`) and of the best
+ * of its zone (`data-meilleurs`). The SVG is cloned here, and its answers rewritten.
+ * WARNING: called FIRST on load -- before the cells get their handlers, before webex_plans() boxes
+ *   the labels and before the memory is read: after this, a copy is a plane like any other.
+ * A copy whose first plane is missing (left out of an edition) says so in the page. */
+function webex_plan_copies() {
+  var copies = document.querySelectorAll(".webex-plan[data-copie]");
+  for (var i = 0; i < copies.length; i++) {
+    var c = copies[i], src = document.querySelector('.webex-plan[data-plan="' + c.dataset.copie + '"] svg');
+    if (!src) {
+      c.textContent = "Ce graphique est introuvable (" + c.dataset.copie + ").";
+      continue;
+    }
+    var svg = src.cloneNode(true), set = function (s) {
+      var o = {}, v = (s || "").split(" ");
+      for (var j = 0; j < v.length; j++) if (v[j] !== "") o[v[j]] = true;
+      return o;
+    };
+    var justes = set(c.dataset.justes), meilleurs = set(c.dataset.meilleurs);
+    var cells = svg.querySelectorAll(".webex-cell");
+    for (var k = 0; k < cells.length; k++) {
+      var rang = cells[k].getAttribute("data-id").replace(/^.*_/, "");
+      cells[k].setAttribute("data-answer", justes[rang] ? "1" : "0");
+      if (meilleurs[rang]) cells[k].setAttribute("data-meilleur", "1");
+      else cells[k].removeAttribute("data-meilleur");
+    }
+    c.appendChild(svg);
+  }
+}
+
+/* AN ANSWER PROFILE'S TOOLTIP. click_plan() writes, in each profile's <title>, ggfacto's own
+ * tooltip as text, one line per line: its number, n, the weighted n, its coordinates, a blank line,
+ * then its answers. A native <title> shows only after the browser's delay, about a second, in the
+ * system's font, and the pointer has often moved on. The text leaves the <title> -- which stays in
+ * a page without script -- for `aria-label` and for ONE tooltip per page, shared by every plane,
+ * styled as ggfacto's (`css_tooltip`, its R/render.R; webex.css, `.tx-infobulle`): it opens 300 ms
+ * after the pointer settles, follows it, and keeps off the window's edge.
+ * DESIGN: a delay, not an instant: over a cloud of 2 000 points, a tooltip at every move would
+ *   flash. Once one is open, moving to the next point switches it at once.
+ * DESIGN: on hover, not on click: the click chooses the point.
+ * WARNING: called AFTER webex_plan_copies(): a copy clones its first plane's SVG, <title>s included. */
+function webex_infobulles() {
+  var cibles = document.querySelectorAll(".webex-plan .tx-profil");
+  if (!cibles.length || !document.body) return;
+  for (var i = 0; i < cibles.length; i++) {
+    var t = cibles[i].querySelector("title");
+    if (!t) continue;
+    var texte = t.textContent;
+    cibles[i].setAttribute("data-infobulle", texte);
+    cibles[i].setAttribute("aria-label", texte.replace(/\n+/g, " ; "));
+    t.parentNode.removeChild(t);
+  }
+  var bulle = document.createElement("div"), ouvre = null, ferme = null, x = 0, y = 0;
+  bulle.className = "tx-infobulle";
+  bulle.setAttribute("role", "tooltip");
+  bulle.setAttribute("aria-hidden", "true");   /* the target's aria-label already says it */
+  document.body.appendChild(bulle);
+  var place = function () {
+    var w = bulle.offsetWidth, h = bulle.offsetHeight;
+    var vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+    var g = x + 14, haut = y + 14;
+    if (g + w > vw - 4) g = Math.max(4, x - 14 - w);
+    if (haut + h > vh - 4) haut = Math.max(4, y - 14 - h);
+    bulle.style.left = g + "px";
+    bulle.style.top = haut + "px";
+  };
+  var montre = function (el) {
+    var lignes = el.getAttribute("data-infobulle").split("\n");
+    bulle.textContent = "";
+    for (var j = 0; j < lignes.length; j++) {
+      if (j) bulle.appendChild(document.createElement("br"));
+      var n = document.createTextNode(lignes[j]);
+      if (j === 0) { var b = document.createElement("b"); b.appendChild(n); bulle.appendChild(b); }
+      else bulle.appendChild(n);
+    }
+    bulle.classList.add("tx-visible");
+    place();
+  };
+  var cache = function () {
+    clearTimeout(ouvre); clearTimeout(ferme);
+    bulle.classList.remove("tx-visible");
+  };
+  var profil = function (e) {
+    return e.target && e.target.closest ? e.target.closest(".tx-profil[data-infobulle]") : null;
+  };
+  document.addEventListener("mouseover", function (e) {
+    var el = profil(e);
+    if (!el) return;
+    x = e.clientX; y = e.clientY;
+    clearTimeout(ouvre); clearTimeout(ferme);
+    if (bulle.classList.contains("tx-visible")) montre(el);
+    else ouvre = setTimeout(function () { montre(el); }, 300);
+  });
+  document.addEventListener("mouseout", function (e) {
+    if (!profil(e)) return;
+    clearTimeout(ouvre);
+    ferme = setTimeout(cache, 80);   /* a short grace: the next point may be right under the pointer */
+  });
+  document.addEventListener("mousemove", function (e) {
+    x = e.clientX; y = e.clientY;
+    if (bulle.classList.contains("tx-visible")) place();
+  });
+  /* the keyboard: a profile reached by Tab opens its tooltip beside it */
+  document.addEventListener("focusin", function (e) {
+    var el = profil(e);
+    if (!el) return;
+    var clavier = true;
+    try { clavier = el.matches(":focus-visible"); } catch (err) {}
+    if (!clavier) return;
+    var r = el.getBoundingClientRect();
+    x = r.right; y = r.bottom;
+    clearTimeout(ouvre); clearTimeout(ferme);
+    ouvre = setTimeout(function () { montre(el); }, 300);
+  });
+  document.addEventListener("focusout", function (e) { if (profil(e)) cache(); });
+  document.addEventListener("scroll", cache, true);
+}
+
 function webex_plans() {
   var NS = "http://www.w3.org/2000/svg", i, q;
   var boites = document.querySelectorAll(".webex-plan g.tx-etiquette");
@@ -1168,6 +1305,9 @@ function webex_copy_code(e) {
 
 window.addEventListener("load", function() {
   console.log("webex onload");
+
+  webex_plan_copies();     /* first: a copied plane must exist before anything binds to it */
+  webex_infobulles();      /* then the profiles' tooltips, copies included */
 
   document.addEventListener("click", webex_copy_code, true);
   

@@ -603,7 +603,9 @@ form > textarea[name^="text_"] + br { display: none; }
   margin:           10px 0;
   padding:          0 0 8px;
 }
-.webex-solution > :not(button) { padding-inline-start: 0.5em; }
+/* WARNING: lists are left out, and keep the inset of their markers: 0.5em in its place pushes bullets
+ * and numbers out of the frame, where the solution's overflow cuts them off.                     */
+.webex-solution > :not(button, ul, ol) { padding-inline-start: 0.5em; }
 .webex-box .webex-solution.open     { border: 2px dashed var(--highlight, #467AAC) !important;
                                       background-color: var(--webex-raised-bg, rgba(127,127,127,0.07)); }
 .webex-check .webex-solution        { height: auto; border: 2px dashed var(--highlight, #467AAC);
@@ -795,6 +797,15 @@ form > textarea[name^="text_"] + br { display: none; }
   cursor:         pointer;
   pointer-events: var(--webex-frozen, all);
 }
+/* WARNING: ggiraph's girafe.css, which a page loads as soon as it holds an interactive graph of
+ * ggfacto, turns pointer events off on every SVG shape WITHOUT an `id`
+ * (`.ggiraph-svg .ggiraph-svg-rootg circle:not([id])`, specificity 0-3-1) -- and an answer
+ * profile's target has none, dropped for weight by click_plan(). Every profile of a book chapter
+ * could then be neither hovered nor clicked. The targets and relays are named once more, above it. */
+.webex-plan .ggiraph-svg .ggiraph-svg-rootg .tx-cible, .webex-plan .ggiraph-svg .ggiraph-svg-rootg .tx-etiquette,
+.webex-plan .ggiraph-svg .ggiraph-svg-rootg .tx-relais {
+  pointer-events: var(--webex-frozen, all);
+}
 .webex-plan .tx-etiquette { outline: none; }
 /* hovered, or focused: the target and its relays together (`tx-survol`, webex.js) */
 .webex-plan .tx-cible.tx-survol, .webex-plan .tx-cible:focus-visible,
@@ -870,6 +881,57 @@ form > textarea[name^="text_"] + br { display: none; }
   --webex-plan-open: var(--webex-plan-or);
   --webex-plan-fill: rgba(230, 174, 2, 0.35);
   --webex-plan-dash: none;
+}
+/* The tooltip of an answer profile (webex_infobulles()): ONE per page, ggfacto's own style
+ * (`css_tooltip`, its R/render.R) -- black on light grey in both modes, as on the interactive graph
+ * the class opens in RStudio --, its first line in bold. Fixed to the window, under the pointer;
+ * it never catches the pointer itself. */
+.tx-infobulle {
+  position: fixed; z-index: 2000; display: none; pointer-events: none;
+  color: #000000; background-color: #eeeeee; text-align: right; padding: 4px 6px;
+  border-radius: 5px; white-space: nowrap; font-size: 0.85em; line-height: 1.3;
+}
+.tx-infobulle.tx-visible { display: block; }
+.tx-infobulle b { color: inherit !important; }
+/* An answer PROFILE of an MCA (`.tx-profil`): the point itself is the target, at its drawn size --
+ * a ring around each of 2 000 points would bury the plane. The same states, carried by the FILL:
+ * blue at rest, a pulse of the fill under the pointer, gold once chosen, green or red once
+ * submitted, with a thick stroke that keeps a tiny point visible. Submitted, the profiles nobody
+ * chose fall back to grey, so the verdict stands out of the cloud.
+ * A zone (click_plan(), extremes() over profiles) accepts any of the near-ties at the end of an
+ * axis; answered right, the best of the zone at the rule (`data-meilleur`) is shown too, ringed in
+ * dashed green -- only then, so that "Réessayer" never copies it. */
+.webex-plan .tx-cible.tx-profil {
+  fill:             var(--webex-plan-bleu);
+  fill-opacity:     0.6;
+  stroke:           #fff;
+  stroke-opacity:   1;
+  stroke-width:     0.6px;
+  stroke-dasharray: none;
+}
+@keyframes webex-pulse-fond { 0%, 100% { fill-opacity: 1; } 50% { fill-opacity: 0.3; } }
+.webex-plan .tx-cible.tx-profil.tx-survol, .webex-plan .tx-cible.tx-profil:focus-visible {
+  fill-opacity: 1;
+  stroke:       var(--webex-plan-bleu);
+  stroke-width: 2px;
+  animation:    webex-pulse-fond 0.6s ease-in-out infinite;
+}
+.webex-plan .tx-cible.tx-profil.webex-correct, .webex-plan .tx-cible.tx-profil.webex-incorrect {
+  fill-opacity: 1;
+  stroke-width: 3px;
+}
+.webex-plan .tx-cible.tx-profil.webex-correct {
+  fill: var(--webex-plan-open, var(--webex-plan-ok)); stroke: var(--webex-plan-open, var(--webex-plan-ok));
+}
+.webex-plan .tx-cible.tx-profil.webex-incorrect {
+  fill: var(--webex-plan-open, var(--webex-plan-faux)); stroke: var(--webex-plan-open, var(--webex-plan-faux));
+}
+.webex-check:not(.unchecked) .webex-plan .tx-profil:not(.webex-correct):not(.webex-incorrect) {
+  fill: #9e9e9e; fill-opacity: 0.45; stroke: none;
+}
+.webex-check:not(.unchecked) .webex-plan[data-juste="1"] .tx-profil[data-meilleur="1"]:not(.webex-correct) {
+  fill: var(--webex-plan-ok); fill-opacity: 0.35;
+  stroke: var(--webex-plan-ok); stroke-width: 2.5px; stroke-dasharray: 3 2; stroke-linecap: butt;
 }
 
 /* -- the keyboard focus ring ---------------------------------------------------------------------

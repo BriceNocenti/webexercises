@@ -656,6 +656,27 @@ check("deux sur deux : complet",    plan.dataset.complet,               "1");
 clickcell_func.call(pc2);
 check("un de trop : signalé",       plan.dataset.complet,               "2");
 
+// --- une zone de profils : plusieurs points justes, un seul à choisir ----------------------------
+// PANNE GARDÉE : au bout d'un axe, trois profils quasi ex æquo sont tous justes (data-answer="1"),
+// et la question en demande un (data-cells="1"). Compter les justes ferait « 1 / 3 correct » à qui
+// a bien répondu ; en accepter deux ferait « 2 / 1 ». Et le meilleur ne se montre qu'à qui a juste.
+const zc1 = cell(true), zc2 = cell(true), zc3 = cell(true), zc4 = cell(false);
+const zone = new El("div", "webex-clickcell webex-plan").add(zc1, zc2, zc3, zc4);
+zone.dataset.cells = "1"; zone.dataset.zone = "1";
+const zsec = section("exr-zone", zone);
+page(new El("body").add(zsec));
+update_total_correct();
+check("une zone : un seul à trouver",       label(zsec),                "0 / 1 correct");
+clickcell_func.call(zc2);
+check("n'importe lequel de la zone",        label(zsec),                "1 / 1 correct");
+check("la zone est juste",                  zone.dataset.juste,          "1");
+clickcell_func.call(zc3);
+check("deux de la zone : un de trop",       label(zsec),                "1 / 1 correct ; 1 incorrect");
+check("et elle n'est plus juste",           zone.dataset.juste,          "0");
+clickcell_func.call(zc3); clickcell_func.call(zc4);
+check("hors de la zone : faux",             label(zsec),                "1 / 1 correct ; 1 incorrect");
+check("un faux en plus : pas juste",        zone.dataset.juste,          "0");
+
 // --- un tableau à cliquer : le même compte, sous le tableau -----------------------------------------
 // PANNE GARDÉE : la consigne dit combien de cases choisir, et la pastille tient le compte ; si
 // update_total_correct() ne visait que les plans, un tableau resterait à « / 2 choisis », sans nombre.
